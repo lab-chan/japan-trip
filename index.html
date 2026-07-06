@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>후지 원정대 · 9/3–9/6</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<style>
+  :root{
+    --bg:#EDEFEA; --paper:#FBFBF8; --ink:#232B31; --sub:#697580; --line:#E0E5DF;
+    --pine:#2E5D50; --pine-soft:#DCE8E3; --ember:#D8562F; --sky:#5F86B3;
+    --water:#D9E5EC; --land:#E7ECE5; --landline:#C4D1CA; --danger:#C0392B;
+    --d3:#E0572F; --d4:#C97F1B; --d5:#2F7FA6; --d6:#3F8256; --none:#9AA5AE;
+    --shadow:0 1px 2px rgba(35,43,49,.06),0 4px 16px rgba(35,43,49,.05);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR',system-ui,-apple-system,sans-serif;
+    background:var(--bg);color:var(--ink);
+    -webkit-font-smoothing:antialiased;overscroll-behavior-y:none;
+  }
+  #root{max-width:480px;margin:0 auto;min-height:100vh;position:relative;background:var(--bg)}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  input,select{font-family:inherit}
+  a{color:inherit}
+  .spin{animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+  ::-webkit-scrollbar{width:0;height:0}
+  .fade{animation:fd .25s ease}
+  @keyframes fd{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .sheet{animation:sh .28s cubic-bezier(.22,1,.36,1)}
+  @keyframes sh{from{transform:translateY(100%)}to{transform:none}}
+  .noscroll{overflow:hidden}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js" crossorigin></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.23.6/babel.min.js" crossorigin></script>
+<!-- Tesseract(OCR)와 Supabase는 필요할 때만 동적 로드 -->
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useCallback } = React;
+
+/* ═══════════════════════ 설정 ═══════════════════════
+   공유 모드를 켜려면 아래 두 값을 채우세요 (Supabase > Settings > API).
+   비워두면 이 기기에만 저장됩니다.                     */
+const SUPABASE_URL = "";      // 예) https://xxxx.supabase.co
+const SUPABASE_ANON = "";     // 예) eyJhbGciOi...
+/* 채운 뒤 Supabase에서 아래 테이블 한 번 생성:
+   create table plan (k text primary key, v jsonb, updated_at timestamptz default now());
+   alter table plan enable row level security;
+   create policy "all" on plan for all using (true) with check (true);         */
+
+/* ═══════════════════════ 상수 ═══════════════════════ */
+const DAYS = [
+  { id:"9/3", dow:"목", color:"var(--d3)", raw:"#E0572F" },
+  { id:"9/4", dow:"금", color:"var(--d4)", raw:"#C97F1B" },
+  { id:"9/5", dow:"토", color:"var(--d5)", raw:"#2F7FA6" },
+  { id:"9/6", dow:"일", color:"var(--d6)", raw:"#3F8256" },
+];
+const dayRaw = (id)=> (DAYS.find(d=>d.id===id)||{}).raw || "#9AA5AE";
+const CATS = { 맛집:"🍜", 카페:"☕", 관광:"⛩️", 쇼핑:"🛍️", 숙소:"🛏️", 자연:"⛰️", 교통:"🚉", 기타:"📍" };
+
+const SEEDS = [
+  { id:"seed-nrt-in", name:"나리타공항 도착", nameJa:"成田空港", area:"나리타", category:"교통",
+    desc:"RF392 · 09:40 착륙", lat:35.772, lng:140.3929, day:"9/3", order:0,
+    stayMin:50, fixedTime:"09:40", locked:true, addedBy:"확정" },
+  { id:"seed-5th", name:"후지산 5합목", nameJa:"富士スバルライン五合目", area:"후지산", category:"자연",
+    desc:"요시다 루트 시작 · 고도적응", lat:35.3966, lng:138.7328, day:"9/3", order:1,
+    stayMin:70, travelMin:255, travelNote:"공항→5합목 버스·환승", addedBy:"확정" },
+  { id:"seed-hut", name:"산장 흉돌에도야", nameJa:"本八合目 胸突江戸屋", area:"본8합목", category:"숙소",
+    desc:"체크인 15:00~18:30 · 석식", lat:35.3703, lng:138.7346, day:"9/3", order:2,
+    stayMin:0, travelMin:270, travelNote:"등산 약 4~5시간", addedBy:"확정",
+    memo:"예약 58-260903-418037 · ☎ 090-7031-3517 · 소등 20:00 · 체크아웃 06:30까지",
+    url:"https://www.yamatan.net/en/hut/munatsukiedoya" },
+  { id:"seed-summit", name:"후지산 정상", nameJa:"剣ヶ峰", area:"후지산", category:"자연",
+    desc:"등정 · 분화구 한 바퀴", lat:35.3606, lng:138.7274, day:"9/4", order:0,
+    stayMin:60, travelMin:110, travelNote:"본8합목→정상 등산", addedBy:"확정" },
+  { id:"seed-down", name:"5합목 하산 완료", nameJa:"五合目", area:"후지산", category:"교통",
+    desc:"요시다 루트 하산", lat:35.3966, lng:138.7328, day:"9/4", order:1,
+    stayMin:30, travelMin:200, travelNote:"하산 약 3~3.5시간", addedBy:"확정" },
+  { id:"seed-nrt-out", name:"나리타공항 출발", nameJa:"成田空港", area:"나리타", category:"교통",
+    desc:"RF323 · 19:30 이륙", lat:35.772, lng:140.3929, day:"9/6", order:99,
+    stayMin:0, fixedTime:"17:30", locked:true, addedBy:"확정",
+    memo:"이륙 2시간 전(17:30) 공항 도착 목표" },
+];
+
+/* ═══════════════════════ 지도 데이터 ═══════════════════════ */
+const OUTLINES = [
+  [[34.0,131.0],[34.4,131.5],[34.9,132.1],[35.45,133.05],[35.55,134.2],[35.5,135.2],[35.7,135.9],[36.2,136.1],[36.75,136.75],[37.0,136.7],[37.5,137.35],[36.9,137.6],[37.0,138.3],[37.9,139.05],[38.5,139.55],[39.5,140.05],[40.5,140.0],[41.2,140.35],[41.45,140.9],[41.2,141.45],[40.4,141.6],[39.5,142.0],[38.4,141.5],[38.0,140.95],[37.0,141.0],[36.3,140.65],[35.75,140.9],[35.3,140.4],[34.95,139.9],[35.5,140.0],[35.65,139.85],[35.3,139.75],[35.15,139.65],[35.25,139.35],[35.05,139.15],[34.6,138.95],[34.65,138.75],[35.0,138.72],[34.75,138.25],[34.6,137.55],[34.6,137.0],[34.75,136.8],[34.5,136.85],[34.25,136.9],[33.9,136.05],[33.45,135.75],[33.65,135.1],[34.25,135.1],[34.6,135.35],[34.65,134.6],[34.55,133.9],[34.45,133.3],[34.3,132.5],[34.15,131.6]],
+  [[33.95,130.9],[33.55,130.35],[33.4,129.7],[32.75,129.75],[32.1,130.15],[31.35,130.2],[31.0,130.65],[31.15,131.1],[31.7,131.45],[32.6,131.75],[33.25,131.7],[33.6,131.4]],
+  [[34.35,133.6],[34.35,134.65],[33.85,134.75],[33.25,134.3],[32.75,133.0],[33.35,132.4],[33.9,132.6],[34.1,133.1]],
+  [[41.45,140.15],[42.1,139.85],[43.15,140.3],[43.25,141.3],[44.35,141.65],[45.4,141.65],[45.2,142.6],[44.3,143.5],[44.05,144.85],[43.85,145.35],[43.3,145.55],[43.0,144.7],[42.55,143.55],[41.9,143.2],[42.05,141.9],[41.75,141.15]],
+];
+/* 광역(도/현) 경계 — 점이 아니라 영역으로 구분 */
+const PREFS = [
+  { name:"도쿄도", cx:35.69, cy:139.75, poly:[[35.90,138.94],[35.83,139.02],[35.78,139.34],[35.75,139.55],[35.82,139.90],[35.79,140.16],[35.63,140.09],[35.53,139.92],[35.52,139.69],[35.56,139.56],[35.62,139.34],[35.66,139.10],[35.74,138.96]] },
+  { name:"시즈오카현", cx:35.05, cy:138.35, poly:[[35.45,138.20],[35.35,138.55],[35.13,138.75],[35.10,139.10],[34.90,139.05],[34.72,138.85],[34.60,138.55],[34.65,138.28],[34.78,138.00],[34.60,137.80],[34.70,137.48],[34.98,137.62],[35.10,137.80],[35.33,137.95]] },
+];
+const REGIONS = {
+  fuji:  { minLat:34.45, maxLat:36.05, minLng:137.4, maxLng:140.9, h:300 },
+  japan: { minLat:30.2, maxLat:45.8, minLng:129.0, maxLng:146.2, h:380 },
+};
+const LM_FUJI = [
+  ["신주쿠",35.690,139.700],["도쿄역",35.681,139.767],["나리타공항",35.772,140.393],
+  ["하네다",35.549,139.780],["요코하마",35.454,139.632],["하코네",35.233,139.107],
+  ["가와구치코",35.503,138.755],["가마쿠라",35.319,139.546],["시즈오카시",34.976,138.383],
+];
+const LM_JAPAN = [["도쿄",35.68,139.77],["오사카",34.69,135.50],["삿포로",43.06,141.35],["후쿠오카",33.59,130.40],["시즈오카",34.98,138.38]];
+const FUJI = [35.361,138.727];
+
+/* ═══════════════════════ 유틸 ═══════════════════════ */
+const uid = ()=> Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const toMin = (s)=>{ const [h,m]=(s||"0:0").split(":").map(Number); return h*60+m; };
+const fmtT = (m)=>{ m=Math.round(m); const d=m>=1440?"+1일 ":""; m=((m%1440)+1440)%1440;
+  return d+String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); };
+const fmtDur = (m)=> m>=60 ? `${Math.floor(m/60)}시간${m%60?` ${m%60}분`:""}` : `${m}분`;
+function havKm(a,b){ const R=6371,r=Math.PI/180;
+  const dLa=(b.lat-a.lat)*r, dLo=(b.lng-a.lng)*r;
+  const x=Math.sin(dLa/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x)); }
+function heur(a,b){ const d=havKm(a,b);
+  const transit=d<1.2?Math.round(d*15+4):d<40?Math.round(12+d*2.2):Math.round(30+d*1.15);
+  const car=d<1.2?Math.round(d*4+4):d<40?Math.round(8+d*2.0):Math.round(15+d*0.9);
+  return { transit:Math.max(transit,3), car:Math.max(car,2) }; }
+function resolveLeg(a,b,routes,mode){
+  const r=routes[a.id+"|"+b.id];
+  if(r&&r.manual!=null) return { min:r.manual, type:"manual" };
+  if(b.travelMin!=null) return { min:b.travelMin, type:"seed", note:b.travelNote };
+  const h=heur(a,b);
+  return { min:mode==="car"?h.car:h.transit, ...h, type:"est" };
+}
+function computeDay(items,startStr,routes,mode){
+  let t=toMin(startStr||"09:00"); const rows=[];
+  items.forEach((it,i)=>{
+    let leg=null;
+    if(i===0){ if(it.travelMin!=null){leg={min:it.travelMin,type:"seed",note:it.travelNote};t+=it.travelMin;}
+      else if(it.fixedTime!=null) t=toMin(it.fixedTime); }
+    else { leg=resolveLeg(items[i-1],it,routes,mode); t+=leg.min; }
+    let late=false;
+    if(it.fixedTime!=null&&i>0) late=t>toMin(it.fixedTime)+1;
+    rows.push({ ...it, _leg:leg, _arrive:t, _late:late });
+    const dep=it.fixedTime!=null?Math.max(t,toMin(it.fixedTime)):t;
+    t=dep+(it.stayMin??60);
+  });
+  return rows;
+}
+function compressImage(fileOrUrl,maxDim,q){
+  return new Promise((res,rej)=>{
+    const draw=(src)=>{ const img=new Image(); img.crossOrigin="anonymous";
+      img.onload=()=>{ const sc=Math.min(1,maxDim/Math.max(img.width,img.height));
+        const cv=document.createElement("canvas"); cv.width=Math.round(img.width*sc); cv.height=Math.round(img.height*sc);
+        cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+        try{ res(cv.toDataURL("image/jpeg",q)); }catch(e){ rej(e); } };
+      img.onerror=()=>rej(new Error("img")); img.src=src; };
+    if(typeof fileOrUrl==="string") draw(fileOrUrl);
+    else{ const rd=new FileReader(); rd.onload=()=>draw(rd.result); rd.onerror=()=>rej(new Error("read")); rd.readAsDataURL(fileOrUrl); }
+  });
+}
+
+/* ═══════════════════════ 링크/검색 추출 엔진 ═══════════════════════ */
+const PROXIES = [
+  u=>`https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+  u=>`https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+  u=>`https://thingproxy.freeboard.io/fetch/${u}`,
+  u=>`https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`,
+];
+async function fetchVia(url){
+  for(const p of PROXIES){
+    try{
+      const r=await fetch(p(url),{headers:{}});
+      if(!r.ok) continue;
+      const t=await r.text();
+      if(t&&t.length>50) return t;
+    }catch(e){}
+  }
+  throw new Error("모든 프록시 실패");
+}
+async function resolveRedirect(url){
+  // 단축링크(goo.gl, naver.me, kko.to 등) 최종 URL 확보 시도
+  try{
+    const html=await fetchVia(url);
+    const canon=html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)/i);
+    if(canon) return { html, finalUrl:canon[1] };
+    const og=html.match(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)/i);
+    if(og) return { html, finalUrl:og[1] };
+    return { html, finalUrl:url };
+  }catch(e){ return { html:null, finalUrl:url }; }
+}
+function pickMeta(html,prop){
+  if(!html) return "";
+  const re=new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]+content=["']([^"']*)`,"i");
+  const m=html.match(re); if(m) return decodeEntities(m[1]);
+  const re2=new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${prop}["']`,"i");
+  const m2=html.match(re2); return m2?decodeEntities(m2[1]):"";
+}
+function decodeEntities(s){ const t=document.createElement("textarea"); t.innerHTML=s; return t.value; }
+function extractLatLng(html,url){
+  const hay=(url||"")+" "+(html||"");
+  // 다양한 좌표 패턴
+  const pats=[
+    /@(-?\d{1,2}\.\d{3,}),(-?\d{2,3}\.\d{3,})/,           // google @lat,lng
+    /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{2,3}\.\d{3,})/,        // google data
+    /"latitude"\s*:\s*"?(-?\d{1,2}\.\d{3,})"?[\s\S]{0,40}?"longitude"\s*:\s*"?(-?\d{2,3}\.\d{3,})/i,
+    /[?&]lat=(-?\d{1,2}\.\d{3,})[\s\S]{0,20}?[?&]l(?:ng|on|ongitude)=(-?\d{2,3}\.\d{3,})/i,
+    /ll=(-?\d{1,2}\.\d{3,}),(-?\d{2,3}\.\d{3,})/,
+    /(-?3[0-9]\.\d{4,}),(1[23][0-9]\.\d{4,})/,             // 일본 좌표 대략 범위
+  ];
+  for(const p of pats){ const m=hay.match(p); if(m){ const la=+m[1],ln=+m[2];
+    if(la>=24&&la<=46&&ln>=122&&ln<=154) return {lat:la,lng:ln}; } }
+  return null;
+}
+async function geocode(name){
+  // 무료 Nominatim (일본 우선)
+  const q=encodeURIComponent(name);
+  const url=`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=jp&accept-language=ko&q=${q}`;
+  try{
+    let t; try{ const r=await fetch(url,{headers:{}}); t=await r.text(); }
+    catch(e){ t=await fetchVia(url); }
+    const arr=JSON.parse(t);
+    if(arr&&arr[0]) return { lat:+arr[0].lat, lng:+arr[0].lon, display:arr[0].display_name };
+  }catch(e){}
+  return null;
+}
+async function suggest(name){
+  const q=encodeURIComponent(name);
+  const url=`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=jp&accept-language=ko&q=${q}`;
+  try{
+    let t; try{ const r=await fetch(url,{headers:{}}); t=await r.text(); }
+    catch(e){ t=await fetchVia(url); }
+    const arr=JSON.parse(t);
+    return (arr||[]).map(o=>({ lat:+o.lat, lng:+o.lon, display:o.display_name,
+      name:o.display_name.split(",")[0], type:o.type })).slice(0,5);
+  }catch(e){ return []; }
+}
+function guessArea(display){
+  if(!display) return "";
+  const parts=display.split(",").map(s=>s.trim());
+  // 일본 주소는 뒤에서부터 현/시. 앞 2~3번째 중 지역명 후보
+  const jp=parts.filter(p=>/[市区町村都道府県]|Tokyo|Shizuoka|Yamanashi|Kanagawa|Shinjuku/i.test(p));
+  return (jp[0]||parts[1]||"").replace(/(Japan|日本)/,"").trim();
+}
+function guessCat(text){
+  const t=(text||"").toLowerCase();
+  if(/ramen|sushi|restaurant|食堂|レストラン|라멘|스시|맛집|寿司/.test(t)) return "맛집";
+  if(/cafe|coffee|카페|커피|喫茶/.test(t)) return "카페";
+  if(/hotel|ryokan|旅館|ホテル|호텔|숙소|inn/.test(t)) return "숙소";
+  if(/shrine|temple|神社|寺|타워|tower|성|castle|museum|박물관/.test(t)) return "관광";
+  if(/mall|shop|store|백화점|쇼핑|ショップ/.test(t)) return "쇼핑";
+  if(/lake|mountain|park|호수|산|공원|自然|滝/.test(t)) return "자연";
+  return "기타";
+}
+async function extractFromLink(rawUrl){
+  const { html, finalUrl } = await resolveRedirect(rawUrl.trim());
+  let name = pickMeta(html,"og:title") || pickMeta(html,"twitter:title");
+  const image = pickMeta(html,"og:image") || pickMeta(html,"twitter:image");
+  const descM = pickMeta(html,"og:description") || pickMeta(html,"description");
+  name = (name||"").replace(/\s*[-|·].*(구글|google|naver|kakao|지도|maps).*/i,"").trim();
+  let ll = extractLatLng(html, finalUrl);
+  let area="", display="";
+  if(!ll && name){ const g=await geocode(name); if(g){ ll={lat:g.lat,lng:g.lng}; display=g.display; } }
+  if(ll && !display){ /* 역지오코딩 생략, area는 title/desc로 */ }
+  area = guessArea(display) || "";
+  const cat = guessCat(name+" "+descM+" "+display);
+  if(!name && !ll) throw new Error("이 링크에서 정보를 찾지 못했어요");
+  return {
+    name: name || "이름 미상", image: image||null, area,
+    category: cat, desc:"", lat: ll?ll.lat:null, lng: ll?ll.lng:null,
+    url: finalUrl,
+  };
+}
+
+/* ═══════════════════════ 저장소 (Supabase 또는 기기) ═══════════════════════ */
+let supa=null, SHARED=false;
+async function initSupa(){
+  if(!SUPABASE_URL||!SUPABASE_ANON) return false;
+  try{
+    const mod=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+    supa=mod.createClient(SUPABASE_URL,SUPABASE_ANON);
+    SHARED=true; return true;
+  }catch(e){ console.warn("supabase 로드 실패, 기기 저장으로 전환",e); return false; }
+}
+const LS = {
+  get:(k)=>{ try{ const v=localStorage.getItem("fuji:"+k); return v?JSON.parse(v):null; }catch(e){ return null; } },
+  set:(k,v)=>{ try{ localStorage.setItem("fuji:"+k, JSON.stringify(v)); }catch(e){} },
+  del:(k)=>{ try{ localStorage.removeItem("fuji:"+k); }catch(e){} },
+};
+async function dGet(k){
+  if(SHARED){ try{ const {data}=await supa.from("plan").select("v").eq("k",k).maybeSingle(); return data?data.v:null; }catch(e){ return LS.get(k); } }
+  return LS.get(k);
+}
+async function dSet(k,v){
+  LS.set(k,v);
+  if(SHARED){ try{ await supa.from("plan").upsert({k,v,updated_at:new Date().toISOString()}); }catch(e){} }
+}
+
+/* ═══════════════════════ 공용 UI ═══════════════════════ */
+const inputCss={ width:"100%", boxSizing:"border-box", border:"1.5px solid var(--line)", borderRadius:10,
+  padding:"11px 12px", fontSize:15, color:"var(--ink)", background:"#fff", outline:"none" };
+const lab={ fontSize:11, fontWeight:700, letterSpacing:".05em", color:"var(--sub)", margin:"0 0 6px", display:"block", textTransform:"uppercase" };
+
+function Sheet({title,onClose,children}){
+  useEffect(()=>{ document.body.classList.add("noscroll"); return ()=>document.body.classList.remove("noscroll"); },[]);
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(24,30,36,.42)",zIndex:50,display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
+      <div className="sheet" onClick={e=>e.stopPropagation()} style={{background:"var(--paper)",width:"100%",maxWidth:480,maxHeight:"90vh",overflowY:"auto",borderRadius:"22px 22px 0 0",padding:"8px 18px calc(26px + env(safe-area-inset-bottom))"}}>
+        <div style={{width:38,height:4,background:"var(--line)",borderRadius:4,margin:"8px auto 14px"}} />
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+          <div style={{fontWeight:800,fontSize:18}}>{title}</div>
+          <button onClick={onClose} style={{padding:6,color:"var(--sub)"}}><Ic n="x"/></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+function DayDots({value,onPick,small}){
+  const sz=small?24:32;
+  return (
+    <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+      {DAYS.map(d=>(
+        <button key={d.id} onClick={e=>{e.stopPropagation();onPick(d.id);}}
+          style={{minWidth:sz,height:sz,borderRadius:sz,padding:"0 10px",border:value===d.id?"2px solid var(--ink)":"2px solid transparent",
+            background:d.raw,color:"#fff",fontSize:small?11:12,fontWeight:800,opacity:value&&value!==d.id?.4:1}}>
+          {d.id}<span style={{fontSize:9,opacity:.9,marginLeft:2}}>{d.dow}</span>
+        </button>
+      ))}
+      <button onClick={e=>{e.stopPropagation();onPick(null);}}
+        style={{height:sz,borderRadius:sz,padding:"0 12px",border:!value?"2px solid var(--ink)":"2px solid transparent",background:"var(--none)",color:"#fff",fontSize:small?11:12,fontWeight:800}}>미정</button>
+    </div>
+  );
+}
+function Thumb({src,cat,size=46}){
+  return src ? <img src={src} alt="" style={{width:size,height:size,borderRadius:11,objectFit:"cover",flexShrink:0,border:"1px solid var(--line)"}}/>
+    : <div style={{width:size,height:size,borderRadius:11,background:"var(--pine-soft)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:size*.44,flexShrink:0}}>{CATS[cat]||"📍"}</div>;
+}
+/* 인라인 아이콘 (외부 아이콘 라이브러리 없이) */
+function Ic({n,s=20,c="currentColor",w=2}){
+  const P={
+    cal:"M8 2v3M16 2v3M3.5 9h17M4 5h16a1 1 0 011 1v14a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1z",
+    map:"M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3zM9 3v15M15 6v15",
+    list:"M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+    plus:"M12 5v14M5 12h14", x:"M6 6l12 12M18 6L6 18",
+    link:"M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1",
+    cam:"M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z|M12 17a4 4 0 100-8 4 4 0 000 8z",
+    search:"M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.35-4.35",
+    trash:"M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M19 6l-1 14a1 1 0 01-1 1H7a1 1 0 01-1-1L5 6",
+    ext:"M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3",
+    train:"M8 3h8a3 3 0 013 3v8a3 3 0 01-3 3H8a3 3 0 01-3-3V6a3 3 0 013-3zM5 17l-2 4M19 17l2 4M8 21h8M8 10h8",
+    car:"M5 11l1.5-4.5A2 2 0 018.4 5h7.2a2 2 0 011.9 1.5L19 11M5 11h14v6H5v-6zM7 17v2M17 17v2M7 14h.01M17 14h.01",
+    up:"M18 15l-6-6-6 6", down:"M6 9l6 6 6-6", lock:"M6 10V7a6 6 0 1112 0v3M5 10h14v11H5z",
+    check:"M20 6L9 17l-5-5", clock:"M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2",
+    edit:"M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z",
+    sparkle:"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z",
+  };
+  const d=P[n]||""; const parts=d.split("|");
+  return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">{parts.map((p,i)=><path key={i} d={p}/>)}</svg>;
+}
+
+/* ═══════════════════════ 4일 보드형 캘린더 (한 화면) ═══════════════════════ */
+function Board({places,imgs,routes,mode,dayItems,openDetail,onDrop}){
+  const [drag,setDrag]=useState(null);
+  const summary=(id)=>{ const it=dayItems(id).filter(p=>!p.locked); if(!it.length) return null;
+    const cats=[...new Set(it.map(p=>p.category))].slice(0,3).map(c=>CATS[c]).join(" ");
+    return `${it.length}곳 ${cats}`; };
+  return (
+    <div style={{padding:"10px 12px 96px"}}>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+        {DAYS.map(day=>{
+          const rows=computeDay(dayItems(day.id),startFor(day.id),routes,mode);
+          return (
+            <div key={day.id}
+              onDragOver={e=>{e.preventDefault();}}
+              onDrop={e=>{e.preventDefault(); if(drag) onDrop(drag,day.id); setDrag(null);}}
+              style={{background:"var(--paper)",borderRadius:16,border:"1px solid var(--line)",boxShadow:"var(--shadow)",overflow:"hidden",minHeight:130,display:"flex",flexDirection:"column"}}>
+              <div style={{padding:"9px 11px 8px",borderTop:`3px solid ${day.raw}`}}>
+                <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between"}}>
+                  <div style={{fontWeight:800,fontSize:15}}>{day.id}<span style={{fontSize:11,color:"var(--sub)",marginLeft:3}}>({day.dow})</span></div>
+                </div>
+                <div style={{fontSize:10.5,color:day.raw,fontWeight:700,marginTop:2,minHeight:13}}>{summary(day.id)||"비어 있음"}</div>
+              </div>
+              <div style={{padding:"0 8px 9px",display:"flex",flexDirection:"column",gap:5,flex:1}}>
+                {rows.length===0 && <div style={{fontSize:10.5,color:"var(--sub)",textAlign:"center",padding:"14px 4px",lineHeight:1.5}}>장소 탭에서<br/>여기로 담기</div>}
+                {rows.map(r=>(
+                  <div key={r.id} draggable={!r.locked} onDragStart={()=>setDrag(r.id)} onClick={()=>openDetail(r.id)}
+                    style={{background:"#fff",border:"1px solid var(--line)",borderLeft:`3px solid ${day.raw}`,borderRadius:9,padding:"6px 7px",display:"flex",gap:6,alignItems:"center",cursor:"pointer"}}>
+                    <Thumb src={imgs[r.id]} cat={r.category} size={28}/>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{fontSize:11.5,fontWeight:800,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{r.locked?"🔒":""}{r.name}</div>
+                      <div style={{fontSize:9.5,color:r._late?"var(--danger)":"var(--sub)",fontWeight:700,fontVariantNumeric:"tabular-nums"}}>
+                        {r.fixedTime&&!r._late?r.fixedTime:fmtT(r._arrive)}{r._late?" ⚠":""}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{fontSize:11,color:"var(--sub)",marginTop:10,lineHeight:1.6,textAlign:"center"}}>
+        카드를 다른 날로 <b>끌어다 놓으면</b> 이동해요. 시각은 순서·머문 시간·이동시간으로 자동 계산됩니다.
+      </div>
+    </div>
+  );
+}
+/* 각 날짜 시작시각: 고정 항공/등산 기준 자동, 그 외 09:00 */
+function startFor(dayId){
+  if(dayId==="9/3") return "09:40";   // 나리타 착륙
+  if(dayId==="9/4") return "04:30";   // 산장 기상(일출 등정)
+  if(dayId==="9/6") return "09:30";
+  return "09:00";
+}
+
+/* ═══════════════════════ 하루 상세(타임라인) ═══════════════════════ */
+function DayTimeline({dayId,places,imgs,routes,mode,dayItems,openDetail,move,onSaveRoutes,say,onBack}){
+  const day=DAYS.find(d=>d.id===dayId);
+  const rows=computeDay(dayItems(dayId),startFor(dayId),routes,mode);
+  return (
+    <Sheet title={`${day.id} (${day.dow}) 타임라인`} onClose={onBack}>
+      {rows.length===0 && <div style={{fontSize:13,color:"var(--sub)",textAlign:"center",padding:"30px 0"}}>담긴 장소가 없어요.</div>}
+      {rows.map((r,i)=>(
+        <div key={r.id}>
+          {r._leg && <Leg leg={r._leg} a={i>0?rows[i-1]:null} b={r} mode={mode} onSaveRoutes={onSaveRoutes} say={say}/>}
+          <div onClick={()=>openDetail(r.id)} style={{background:"#fff",borderRadius:13,padding:"10px 12px",display:"flex",gap:10,alignItems:"center",border:"1px solid var(--line)",borderLeft:`4px solid ${day.raw}`,cursor:"pointer",marginBottom:2}}>
+            <Thumb src={imgs[r.id]} cat={r.category} size={44}/>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{display:"flex",alignItems:"center",gap:5}}>
+                {r.locked&&<Ic n="lock" s={12} c="var(--sub)"/>}
+                <span style={{fontWeight:800,fontSize:14.5,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{r.name}</span>
+              </div>
+              <div style={{fontSize:11.5,color:"var(--sub)",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
+                {CATS[r.category]||"📍"} {r.desc||r.area}{r.stayMin?` · ${fmtDur(r.stayMin)} 머묾`:""}
+              </div>
+              {r._late&&<div style={{fontSize:11,color:"var(--danger)",fontWeight:800,marginTop:2}}>⚠ 예정 {r.fixedTime}보다 늦어요</div>}
+            </div>
+            <div style={{textAlign:"right"}}>
+              <div style={{fontWeight:800,fontSize:15,color:r._late?"var(--danger)":"var(--ink)",fontVariantNumeric:"tabular-nums"}}>{r.fixedTime&&!r._late?r.fixedTime:fmtT(r._arrive)}</div>
+              <div style={{fontSize:9.5,color:"var(--sub)"}}>{r.fixedTime?"고정":"도착 예상"}</div>
+            </div>
+            <div style={{display:"flex",flexDirection:"column",gap:3}}>
+              <button onClick={e=>{e.stopPropagation();move(r.id,-1);}} style={{background:"var(--pine-soft)",borderRadius:6,padding:2,color:"var(--pine)"}}><Ic n="up" s={15}/></button>
+              <button onClick={e=>{e.stopPropagation();move(r.id,1);}} style={{background:"var(--pine-soft)",borderRadius:6,padding:2,color:"var(--pine)"}}><Ic n="down" s={15}/></button>
+            </div>
+          </div>
+        </div>
+      ))}
+    </Sheet>
+  );
+}
+function Leg({leg,a,b,mode,onSaveRoutes,say}){
+  const [open,setOpen]=useState(false); const [val,setVal]=useState("");
+  const key=a&&b?a.id+"|"+b.id:null;
+  const gm=a&&b?`https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=${mode==="car"?"driving":"transit"}`:null;
+  const badge=leg.type==="manual"?"직접":leg.type==="seed"?"일정":"추정";
+  return (
+    <div style={{padding:"2px 0 2px 22px",position:"relative"}}>
+      <div style={{position:"absolute",left:32,top:0,bottom:0,borderLeft:"2px dashed var(--landline)"}}/>
+      <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",padding:"5px 0"}}>
+        <button onClick={()=>{if(key){setVal(String(leg.min));setOpen(!open);}}} style={{display:"flex",alignItems:"center",gap:6,background:"var(--pine-soft)",borderRadius:20,padding:"4px 10px",fontSize:11.5,color:"var(--pine)",fontWeight:700}}>
+          {leg.type==="seed"||leg.type==="manual"
+            ? <><Ic n={mode==="car"?"car":"train"} s={12}/>{fmtDur(leg.min)}{leg.note?` · ${leg.note}`:""}</>
+            : <><Ic n="train" s={12}/><span style={{fontWeight:mode==="transit"?800:500,opacity:mode==="transit"?1:.5}}>{fmtDur(leg.transit)}</span><Ic n="car" s={12}/><span style={{fontWeight:mode==="car"?800:500,opacity:mode==="car"?1:.5}}>{fmtDur(leg.car)}</span></>}
+          <span style={{fontSize:9,background:"#fff",borderRadius:6,padding:"1px 5px",color:"var(--sub)"}}>{badge}</span>
+        </button>
+        {gm&&<a href={gm} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} style={{display:"flex",alignItems:"center",gap:3,fontSize:11,color:"var(--sub)",textDecoration:"none",fontWeight:700}}>구글맵 <Ic n="ext" s={11}/></a>}
+      </div>
+      {open&&key&&(
+        <div style={{display:"flex",gap:6,alignItems:"center",padding:"2px 0 8px"}}>
+          <input type="number" value={val} onChange={e=>setVal(e.target.value)} style={{...inputCss,width:80,padding:"6px 8px",fontSize:13}}/>
+          <span style={{fontSize:12,color:"var(--sub)"}}>분</span>
+          <button onClick={()=>{onSaveRoutes({[key]:{manual:Math.max(1,parseInt(val)||1)}});setOpen(false);say("직접 입력 적용");}} style={{background:"var(--pine)",color:"#fff",borderRadius:8,padding:"6px 12px",fontSize:12,fontWeight:700}}>적용</button>
+          <button onClick={()=>{onSaveRoutes({[key]:null});setOpen(false);say("자동으로 되돌림");}} style={{border:"1.5px solid var(--line)",background:"#fff",color:"var(--sub)",borderRadius:8,padding:"5px 12px",fontSize:12,fontWeight:700}}>자동</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ═══════════════════════ 지도 탭 ═══════════════════════ */
+function MapView({places,dayItems,openDetail}){
+  const [region,setRegion]=useState("fuji");
+  const [vis,setVis]=useState({"9/3":true,"9/4":true,"9/5":true,"9/6":true,none:true});
+  const cfg=REGIONS[region]; const W=360,H=cfg.h,pad=16;
+  const px=(lat,lng)=>[pad+((lng-cfg.minLng)/(cfg.maxLng-cfg.minLng))*(W-pad*2), pad+((cfg.maxLat-lat)/(cfg.maxLat-cfg.minLat))*(H-pad*2)];
+  const path=(pts)=>"M"+pts.map(([la,lo])=>px(la,lo).map(n=>n.toFixed(1)).join(",")).join("L")+"Z";
+  const shown=places.filter(p=>p.day?vis[p.day]:vis.none);
+  const bump={}; const lms=region==="fuji"?LM_FUJI:LM_JAPAN;
+  const [fx,fy]=px(FUJI[0],FUJI[1]);
+  return (
+    <div style={{padding:"12px 14px 96px"}}>
+      <div style={{display:"flex",gap:6,marginBottom:10}}>
+        {[["fuji","간토·후지 확대"],["japan","일본 전도"]].map(([k,t])=>(
+          <button key={k} onClick={()=>setRegion(k)} style={{flex:1,padding:"9px 0",borderRadius:12,fontSize:13,fontWeight:800,background:region===k?"var(--pine)":"var(--paper)",color:region===k?"#fff":"var(--ink)",boxShadow:region===k?"none":"inset 0 0 0 1.5px var(--line)"}}>{t}</button>
+        ))}
+      </div>
+      <div style={{background:"var(--water)",borderRadius:18,overflow:"hidden",border:"1px solid var(--line)",boxShadow:"var(--shadow)"}}>
+        <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{display:"block"}}>
+          {OUTLINES.map((o,i)=><path key={i} d={path(o)} fill="var(--land)" stroke="var(--landline)" strokeWidth="1.2" strokeLinejoin="round"/>)}
+          {region==="fuji" && PREFS.map(pf=>{
+            const [cx,cy]=px(pf.cx,pf.cy);
+            return (
+              <g key={pf.name}>
+                <path d={path(pf.poly)} fill="rgba(95,134,179,.10)" stroke="var(--sky)" strokeWidth="1.1" strokeDasharray="4 3" strokeLinejoin="round"/>
+                <text x={cx} y={cy} fontSize="9.5" fill="var(--sky)" fontWeight="800" textAnchor="middle" opacity=".9">{pf.name}</text>
+              </g>
+            );
+          })}
+          {lms.map(([n,la,lo])=>{ const [x,y]=px(la,lo); return (
+            <g key={n}><circle cx={x} cy={y} r="2.2" fill="#94A2AD"/><text x={x+5} y={y+3.4} fontSize="8.5" fill="#7C8A95" fontWeight="600">{n}</text></g>
+          ); })}
+          <g>
+            <path d={`M${fx-9},${fy+5} L${fx},${fy-8} L${fx+9},${fy+5} Z`} fill="#5D7BA6"/>
+            <path d={`M${fx-3.5},${fy-3} L${fx},${fy-8} L${fx+3.5},${fy-3} Q${fx},${fy-1} ${fx-3.5},${fy-3} Z`} fill="#fff"/>
+            <text x={fx} y={fy+16} fontSize="8.5" fill="#4A617F" fontWeight="800" textAnchor="middle">후지산</text>
+          </g>
+          {DAYS.map(d=>{ if(!vis[d.id]) return null;
+            const pts=dayItems(d.id).map(p=>px(p.lat,p.lng)); if(pts.length<2) return null;
+            return <polyline key={d.id} points={pts.map(p=>p.join(",")).join(" ")} fill="none" stroke={d.raw} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" opacity=".85"/>; })}
+          {shown.map(p=>{ const kk=p.lat.toFixed(2)+p.lng.toFixed(2); bump[kk]=(bump[kk]||0)+1;
+            const off=(bump[kk]-1)*11; const [x0,y0]=px(p.lat,p.lng); const x=x0+off,y=y0;
+            const idx=p.day?dayItems(p.day).findIndex(q=>q.id===p.id)+1:null;
+            return (
+              <g key={p.id} onClick={()=>openDetail(p.id)} style={{cursor:"pointer"}}>
+                <circle cx={x} cy={y} r="8" fill={dayRaw(p.day)} stroke="#fff" strokeWidth="2" strokeDasharray={p.day?"0":"2.5 2"}/>
+                {idx?<text x={x} y={y+3.4} fontSize="9" fill="#fff" fontWeight="800" textAnchor="middle">{idx}</text>:null}
+              </g>
+            ); })}
+        </svg>
+      </div>
+      <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
+        {DAYS.map(d=>(
+          <button key={d.id} onClick={()=>setVis({...vis,[d.id]:!vis[d.id]})} style={{borderRadius:20,padding:"5px 11px",fontSize:11.5,fontWeight:800,background:vis[d.id]?d.raw:"#E4E8E4",color:vis[d.id]?"#fff":"var(--sub)"}}>{d.id} {d.dow}</button>
+        ))}
+        <button onClick={()=>setVis({...vis,none:!vis.none})} style={{borderRadius:20,padding:"5px 11px",fontSize:11.5,fontWeight:800,background:vis.none?"var(--none)":"#E4E8E4",color:vis.none?"#fff":"var(--sub)"}}>미정</button>
+      </div>
+      <div style={{fontSize:11,color:"var(--sub)",marginTop:8}}>핀을 누르면 상세 · 선은 그날 이동 순서. 점선 영역은 도쿄도·시즈오카현 같은 광역이에요.</div>
+    </div>
+  );
+}
+
+/* ═══════════════════════ 장소 탭 ═══════════════════════ */
+function PlacesView({places,imgs,dayItems,openDetail,assignDay,onAdd}){
+  const wish=places.filter(p=>!p.day);
+  return (
+    <div style={{padding:"12px 14px 96px"}}>
+      <button onClick={onAdd} style={{width:"100%",background:"var(--pine)",color:"#fff",borderRadius:14,padding:"15px 0",fontSize:15,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",gap:8,boxShadow:"0 2px 10px rgba(46,93,80,.28)"}}>
+        <Ic n="plus" s={18}/> 장소 담기 · 링크·검색·스샷
+      </button>
+      <div style={{marginTop:18}}>
+        <div style={{fontSize:12,fontWeight:800,letterSpacing:".04em",color:"var(--sub)",marginBottom:8}}>위시리스트 <span style={{color:"var(--none)"}}>{wish.length}</span></div>
+        {wish.length===0 && <div style={{fontSize:12.5,color:"var(--sub)",background:"var(--paper)",borderRadius:12,padding:"14px",border:"1px dashed var(--landline)"}}>단톡방 링크를 여기로 모아요. 날짜 버튼을 누르면 바로 그날로 들어갑니다.</div>}
+        {wish.map(p=>(
+          <div key={p.id} onClick={()=>openDetail(p.id)} style={{background:"var(--paper)",borderRadius:14,padding:"10px 12px",display:"flex",gap:10,alignItems:"center",marginBottom:8,border:"1px solid var(--line)",cursor:"pointer"}}>
+            <Thumb src={imgs[p.id]} cat={p.category}/>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{fontWeight:800,fontSize:14,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{p.name}</div>
+              <div style={{fontSize:11.5,color:"var(--sub)",marginTop:2}}>{CATS[p.category]||"📍"} {p.area||"위치 확인 중"}{p.addedBy?` · ${p.addedBy}`:""}</div>
+            </div>
+            <DayDots value={null} small onPick={d=>assignDay(p.id,d)}/>
+          </div>
+        ))}
+      </div>
+      {DAYS.map(day=>{ const items=dayItems(day.id); if(!items.length) return null;
+        return (
+          <div key={day.id} style={{marginTop:18}}>
+            <div style={{fontSize:12,fontWeight:800,letterSpacing:".04em",color:day.raw,marginBottom:8}}>{day.id} ({day.dow}) <span style={{color:"var(--sub)",fontWeight:700}}>{items.length}곳</span></div>
+            {items.map((p,i)=>(
+              <div key={p.id} onClick={()=>openDetail(p.id)} style={{background:"var(--paper)",borderRadius:14,padding:"9px 12px",display:"flex",gap:10,alignItems:"center",marginBottom:7,border:"1px solid var(--line)",borderLeft:`4px solid ${day.raw}`,cursor:"pointer"}}>
+                <span style={{fontSize:11,fontWeight:800,color:day.raw,width:14,textAlign:"center"}}>{i+1}</span>
+                <Thumb src={imgs[p.id]} cat={p.category} size={38}/>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontWeight:800,fontSize:13.5,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{p.locked?"🔒 ":""}{p.name}</div>
+                  <div style={{fontSize:11,color:"var(--sub)",marginTop:1}}>{CATS[p.category]||"📍"} {p.desc||p.area}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ); })}
+    </div>
+  );
+}
+
+/* ═══════════════════════ 장소 담기 모달 ═══════════════════════ */
+function AddModal({onClose,onCreate}){
+  const [tab,setTab]=useState("link");
+  const [link,setLink]=useState("");
+  const [q,setQ]=useState(""); const [sugs,setSugs]=useState([]); const [searching,setSearching]=useState(false);
+  const [form,setForm]=useState({name:"",nameJa:"",area:"",category:"맛집",desc:"",lat:null,lng:null,url:null});
+  const [thumb,setThumb]=useState(null);
+  const [status,setStatus]=useState(""); const [busy,setBusy]=useState(false);
+  const [day,setDay]=useState(null);
+  const fileRef=useRef(null); const qTimer=useRef(null);
+
+  function fill(j){ setForm(f=>({ name:j.name||f.name, nameJa:j.nameJa||f.nameJa, area:j.area||f.area,
+    category:CATS[j.category]?j.category:f.category, desc:j.desc||f.desc,
+    lat:j.lat??f.lat, lng:j.lng??f.lng, url:j.url||f.url })); }
+
+  async function doLink(){
+    if(!link.trim()){ setStatus("링크를 붙여넣어주세요"); return; }
+    setBusy(true); setStatus("링크에서 정보 읽는 중…");
+    try{
+      const r=await extractFromLink(link);
+      fill(r);
+      if(r.image){ try{ const t=await compressImage(r.image,320,.72); setThumb(t); }catch(e){} }
+      setStatus(r.lat?"✓ 자동 추출 완료 — 확인 후 담기":"이름은 찾았는데 위치를 못 잡았어요. 검색 탭이나 직접 입력으로 보완해줘요");
+    }catch(e){ setStatus("이 링크에선 실패했어요. 검색 탭에서 이름으로 찾아보세요 🔎"); }
+    setBusy(false);
+  }
+  function onQ(v){ setQ(v);
+    if(qTimer.current) clearTimeout(qTimer.current);
+    if(v.trim().length<2){ setSugs([]); return; }
+    qTimer.current=setTimeout(async ()=>{ setSearching(true); const s=await suggest(v.trim()); setSugs(s); setSearching(false); },450);
+  }
+  function pickSug(s){ fill({name:s.name,area:guessArea(s.display),lat:s.lat,lng:s.lng,category:guessCat(s.display)});
+    setStatus("✓ 위치를 찾았어요 — 확인 후 담기"); setTab("form"); }
+  async function onFile(e){
+    const f=e.target.files&&e.target.files[0]; if(!f) return;
+    setBusy(true); setStatus("스크린샷 읽는 중… (글자 인식)");
+    try{
+      const small=await compressImage(f,360,.74); setThumb(small);
+      // Tesseract 동적 로드
+      if(!window.Tesseract){ await new Promise((res,rej)=>{ const s=document.createElement("script");
+        s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
+      const big=await compressImage(f,1400,.85);
+      const { data }=await window.Tesseract.recognize(big,"jpn+eng+kor");
+      const text=(data&&data.text||"").replace(/\s+/g," ").trim();
+      const firstLine=(data&&data.text||"").split("\n").map(s=>s.trim()).filter(s=>s.length>1)[0]||"";
+      const cat=guessCat(text);
+      let name=firstLine.slice(0,30);
+      setStatus("글자 인식 완료 — 위치 검색 중…");
+      // 인식 텍스트로 지오코딩 시도
+      let g=null;
+      const cand=(text.match(/[가-힣ぁ-んァ-ヶ一-龥A-Za-z0-9]{2,20}/g)||[]).slice(0,6).join(" ");
+      g=await geocode(name)|| (cand&&await geocode(cand));
+      fill({ name:name||"이름 미상", area:g?guessArea(g.display):"", category:cat, lat:g?g.lat:null, lng:g?g.lng:null });
+      setStatus(g?"✓ 스샷에서 추출 완료 — 확인 후 담기":"글자는 읽었어요. 위치가 비면 검색으로 보완해줘요");
+      setTab("form");
+    }catch(e){ setStatus("이미지 처리 실패 — 다시 시도하거나 직접 입력"); }
+    setBusy(false);
+  }
+  async function save(){
+    if(!form.name.trim()){ setStatus("이름은 필수예요"); return; }
+    setBusy(true); setStatus("담는 중…");
+    let {lat,lng}=form;
+    if(lat==null||lng==null){ const g=await geocode(form.name+" "+(form.area||"")); if(g){lat=g.lat;lng=g.lng;} }
+    if(lat==null){ lat=35.681; lng=139.767; }
+    await onCreate({ name:form.name.trim(), nameJa:form.nameJa, area:form.area, category:form.category,
+      desc:form.desc, lat, lng, day, url:form.url }, thumb);
+    setBusy(false); onClose();
+  }
+
+  const TabBtn=({k,children})=> <button onClick={()=>setTab(k)} style={{flex:1,padding:"9px 0",borderRadius:10,fontSize:12.5,fontWeight:800,background:tab===k?"var(--ink)":"#EEF1EE",color:tab===k?"#fff":"var(--sub)"}}>{children}</button>;
+
+  return (
+    <Sheet title="장소 담기" onClose={onClose}>
+      <div style={{display:"flex",gap:6,marginBottom:14}}>
+        <TabBtn k="link">🔗 지도앱 링크</TabBtn>
+        <TabBtn k="search">🔎 이름 검색</TabBtn>
+        <TabBtn k="ocr">📸 스샷</TabBtn>
+        <TabBtn k="form">✏️ 직접</TabBtn>
+      </div>
+
+      {tab==="link" && (
+        <div className="fade">
+          <span style={lab}>구글맵·네이버지도·카카오맵 공유링크</span>
+          <div style={{display:"flex",gap:6}}>
+            <input style={{...inputCss,flex:1}} placeholder="https://maps.app.goo.gl/… / naver.me/…" value={link} onChange={e=>setLink(e.target.value)}/>
+            <button onClick={doLink} disabled={busy} style={{background:"var(--pine)",color:"#fff",borderRadius:10,padding:"0 16px",fontWeight:800,fontSize:13,display:"flex",alignItems:"center",gap:5,opacity:busy?.6:1}}>
+              {busy?<Ic n="sparkle" s={15} c="#fff"/>:<Ic n="link" s={15}/>}추출
+            </button>
+          </div>
+          <div style={{fontSize:11.5,color:"var(--sub)",marginTop:8,lineHeight:1.6}}>앱에서 <b>공유 → 링크 복사</b> 후 붙여넣기. 이름·대표사진·위치를 자동으로 가져와요. (인스타 링크는 지원 안 함)</div>
+        </div>
+      )}
+
+      {tab==="search" && (
+        <div className="fade">
+          <span style={lab}>가게·장소 이름</span>
+          <div style={{position:"relative"}}>
+            <input style={{...inputCss,paddingRight:36}} placeholder="예) 아후리 라멘 신주쿠 / 시바 공원" value={q} onChange={e=>onQ(e.target.value)} autoFocus/>
+            <div style={{position:"absolute",right:11,top:12,color:"var(--sub)"}}>{searching?<Ic n="sparkle" s={17} c="var(--pine)"/>:<Ic n="search" s={17}/>}</div>
+          </div>
+          <div style={{marginTop:8}}>
+            {sugs.map((s,i)=>(
+              <button key={i} onClick={()=>pickSug(s)} style={{width:"100%",textAlign:"left",background:"#fff",border:"1px solid var(--line)",borderRadius:11,padding:"10px 12px",marginBottom:6,display:"block"}}>
+                <div style={{fontWeight:800,fontSize:13.5}}>{s.name}</div>
+                <div style={{fontSize:11,color:"var(--sub)",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{s.display}</div>
+              </button>
+            ))}
+            {q.trim().length>=2&&!searching&&sugs.length===0&&<div style={{fontSize:12.5,color:"var(--sub)",padding:"8px 2px"}}>결과가 없어요. 철자를 바꾸거나 직접 탭에서 입력해줘요.</div>}
+          </div>
+        </div>
+      )}
+
+      {tab==="ocr" && (
+        <div className="fade">
+          <span style={lab}>인스타·블로그 캡처 → 글자 인식(OCR)</span>
+          <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{display:"none"}}/>
+          <button onClick={()=>fileRef.current&&fileRef.current.click()} disabled={busy} style={{width:"100%",border:"2px dashed var(--landline)",background:"#fff",borderRadius:12,padding:thumb?8:"20px 0",display:"flex",alignItems:"center",justifyContent:"center",gap:8,color:"var(--pine)",fontWeight:800,fontSize:13.5}}>
+            {thumb?<img src={thumb} alt="" style={{height:90,borderRadius:8}}/>:<><Ic n="cam" s={18}/> 스크린샷 올리기</>}
+          </button>
+          <div style={{fontSize:11.5,color:"var(--sub)",marginTop:8,lineHeight:1.6}}>글자가 선명할수록 정확해요. 인식 후 위치를 자동 검색합니다. (처음 한 번은 인식 엔진을 받느라 몇 초 걸려요)</div>
+        </div>
+      )}
+
+      {status && <div style={{fontSize:12.5,color:status.startsWith("✓")?"var(--pine)":"var(--sub)",margin:"14px 0 0",fontWeight:700}}>{status}</div>}
+
+      {(tab==="form"||form.name||status.startsWith("✓")) && (
+        <div style={{marginTop:16}}>
+          <span style={lab}>내용 확인 / 직접 입력</span>
+          <div style={{display:"grid",gap:8}}>
+            {thumb&&tab!=="ocr"&&<img src={thumb} alt="" style={{height:96,width:"100%",objectFit:"cover",borderRadius:11}}/>}
+            <input style={inputCss} placeholder="이름 *" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/>
+            <div style={{display:"flex",gap:8}}>
+              <input style={{...inputCss,flex:1}} placeholder="지역 예) 신주쿠" value={form.area} onChange={e=>setForm({...form,area:e.target.value})}/>
+              <input style={{...inputCss,flex:1}} placeholder="한줄 메모" value={form.desc} onChange={e=>setForm({...form,desc:e.target.value})}/>
+            </div>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+              {Object.keys(CATS).filter(k=>k!=="교통").map(k=>(
+                <button key={k} onClick={()=>setForm({...form,category:k})} style={{borderRadius:18,padding:"6px 11px",fontSize:12,fontWeight:800,background:form.category===k?"var(--ink)":"#EEF1EE",color:form.category===k?"#fff":"var(--sub)"}}>{CATS[k]} {k}</button>
+              ))}
+            </div>
+            <div style={{fontSize:11,color:form.lat?"var(--pine)":"var(--danger)",fontWeight:700}}>
+              {form.lat?`📍 위치 확보됨 (${form.lat.toFixed(3)}, ${form.lng.toFixed(3)})`:"📍 위치 미확보 — 담을 때 이름으로 자동 검색합니다"}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={{marginTop:16}}>
+        <span style={lab}>어느 날에? (나중에 변경 가능)</span>
+        <DayDots value={day} onPick={setDay}/>
+      </div>
+
+      <button onClick={save} disabled={busy} style={{width:"100%",marginTop:18,background:"var(--ember)",color:"#fff",borderRadius:12,padding:"14px 0",fontSize:15,fontWeight:800,opacity:busy?.6:1}}>{busy?"처리 중…":"담기"}</button>
+    </Sheet>
+  );
+}
+
+/* ═══════════════════════ 상세 모달 ═══════════════════════ */
+function DetailModal({p,img,onClose,assignDay,updatePlace,removePlace,onAttach}){
+  const fileRef=useRef(null); const stay=p.stayMin??60;
+  return (
+    <Sheet title="장소" onClose={onClose}>
+      <div style={{display:"flex",gap:12}}>
+        {img?<img src={img} alt="" style={{width:98,height:98,borderRadius:14,objectFit:"cover",border:"1px solid var(--line)"}}/>
+          :<button onClick={()=>fileRef.current&&fileRef.current.click()} style={{width:98,height:98,borderRadius:14,border:"2px dashed var(--landline)",background:"#fff",color:"var(--sub)",fontSize:11,fontWeight:700,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4}}><Ic n="cam" s={20}/>사진 추가</button>}
+        <input ref={fileRef} type="file" accept="image/*" onChange={e=>{const f=e.target.files&&e.target.files[0];if(f)onAttach(p.id,f);}} style={{display:"none"}}/>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontWeight:800,fontSize:17}}>{p.locked?"🔒 ":""}{p.name}</div>
+          {p.nameJa&&<div style={{fontSize:12,color:"var(--sub)",marginTop:2}}>{p.nameJa}</div>}
+          <div style={{fontSize:12.5,color:"var(--sub)",marginTop:5}}>{CATS[p.category]||"📍"} {p.category} · {p.area||"지역 미상"}</div>
+          {p.desc&&<div style={{fontSize:12.5,marginTop:4}}>{p.desc}</div>}
+          {p.addedBy&&<div style={{fontSize:11,color:"var(--sub)",marginTop:5}}>담은 사람 · {p.addedBy}</div>}
+        </div>
+      </div>
+      {p.memo&&<div style={{fontSize:12,color:"var(--sub)",background:"var(--pine-soft)",borderRadius:10,padding:"9px 11px",marginTop:12,lineHeight:1.55}}>{p.memo}</div>}
+      <div style={{marginTop:16}}><span style={lab}>날짜 배정</span><DayDots value={p.day} onPick={d=>assignDay(p.id,d)}/></div>
+      <div style={{display:"flex",gap:16,marginTop:16,alignItems:"flex-end",flexWrap:"wrap"}}>
+        <div>
+          <span style={lab}>머무는 시간</span>
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <button onClick={()=>updatePlace(p.id,{stayMin:Math.max(0,stay-15)})} style={{border:"1.5px solid var(--line)",background:"#fff",borderRadius:8,width:32,height:32,fontWeight:800}}>−</button>
+            <span style={{fontWeight:800,fontSize:14,minWidth:64,textAlign:"center"}}>{fmtDur(stay)}</span>
+            <button onClick={()=>updatePlace(p.id,{stayMin:stay+15})} style={{border:"1.5px solid var(--line)",background:"#fff",borderRadius:8,width:32,height:32,fontWeight:800}}>＋</button>
+          </div>
+        </div>
+        {p.fixedTime!=null&&(
+          <div><span style={lab}>고정 시각</span>
+            <input type="time" value={p.fixedTime} onChange={e=>updatePlace(p.id,{fixedTime:e.target.value})} style={{border:"1.5px solid var(--line)",borderRadius:8,padding:"6px 8px",fontSize:14,fontWeight:800,background:"#fff"}}/>
+          </div>
+        )}
+      </div>
+      <div style={{display:"flex",gap:8,marginTop:20}}>
+        {p.url&&<a href={p.url} target="_blank" rel="noreferrer" style={{flex:1,textAlign:"center",textDecoration:"none",background:"var(--sky)",color:"#fff",borderRadius:12,padding:"12px 0",fontSize:13.5,fontWeight:800}}>원본 링크</a>}
+        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((p.nameJa||p.name)+" "+(p.area||"japan"))}`} target="_blank" rel="noreferrer" style={{flex:1,textAlign:"center",textDecoration:"none",background:"var(--pine)",color:"#fff",borderRadius:12,padding:"12px 0",fontSize:13.5,fontWeight:800}}>구글맵 열기</a>
+        {!p.locked&&<button onClick={()=>removePlace(p)} style={{border:"1.5px solid var(--line)",background:"#fff",color:"var(--danger)",borderRadius:12,padding:"0 14px"}}><Ic n="trash" s={17}/></button>}
+      </div>
+    </Sheet>
+  );
+}
+function NameModal({onClose,onPick}){
+  const [v,setV]=useState("");
+  return (
+    <Sheet title="이름 설정" onClose={onClose}>
+      <div style={{fontSize:13,color:"var(--sub)",marginBottom:12}}>장소를 담을 때 담은 사람으로 표시돼요.</div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
+        {["재현","찬호"].map(n=><button key={n} onClick={()=>onPick(n)} style={{background:"var(--pine)",color:"#fff",borderRadius:20,padding:"10px 18px",fontWeight:800,fontSize:14}}>{n}</button>)}
+      </div>
+      <div style={{display:"flex",gap:6}}>
+        <input style={{...inputCss,flex:1}} placeholder="직접 입력" value={v} onChange={e=>setV(e.target.value)}/>
+        <button onClick={()=>v.trim()&&onPick(v.trim())} style={{background:"var(--ink)",color:"#fff",borderRadius:10,padding:"0 16px",fontWeight:800}}><Ic n="check" s={16}/></button>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ═══════════════════════ 메인 ═══════════════════════ */
+function App(){
+  const [ready,setReady]=useState(false);
+  const [tab,setTab]=useState("cal");
+  const [places,setPlaces]=useState([]);
+  const [imgs,setImgs]=useState({});
+  const [routes,setRoutes]=useState({});
+  const [mode,setMode]=useState("transit");
+  const [me,setMe]=useState("");
+  const [nameOpen,setNameOpen]=useState(false);
+  const [addOpen,setAddOpen]=useState(false);
+  const [detailId,setDetailId]=useState(null);
+  const [openDay,setOpenDay]=useState(null);
+  const [toast,setToast]=useState("");
+  const imgLoaded=useRef(new Set());
+  const modalOpen=useRef(false);
+  modalOpen.current=addOpen||!!detailId||nameOpen||!!openDay;
+  const say=(m)=>{ setToast(m); setTimeout(()=>setToast(""),2100); };
+
+  const load=useCallback(async(first)=>{
+    let [pl,rt,md,myName]=await Promise.all([dGet("places"),dGet("routes"),dGet("mode"),Promise.resolve(LS.get("me"))]);
+    if(!pl){ pl=SEEDS; if(first) await dSet("places",SEEDS); }
+    setPlaces(pl); if(rt) setRoutes(rt); if(md) setMode(md);
+    if(myName) setMe(myName); else if(first) setNameOpen(true);
+    // 저장된 썸네일 로드
+    const need=pl.filter(p=>p.hasImg&&!imgLoaded.current.has(p.id));
+    const got={};
+    need.forEach(p=>{ const v=LS.get("img-"+p.id); if(v){ got[p.id]=v; imgLoaded.current.add(p.id); } });
+    if(Object.keys(got).length) setImgs(prev=>({...prev,...got}));
+  },[]);
+
+  useEffect(()=>{ (async()=>{ await initSupa(); await load(true); setReady(true); })(); },[load]);
+  useEffect(()=>{ if(!SHARED) return; const iv=setInterval(()=>{ if(!modalOpen.current) load(false); },20000); return ()=>clearInterval(iv); },[load]);
+
+  async function mutate(fn){ const latest=(await dGet("places"))||places; const next=fn(JSON.parse(JSON.stringify(latest))); await dSet("places",next); setPlaces(next); return next; }
+  async function saveRoutes(patch){ const latest=(await dGet("routes"))||routes; const next={...latest,...patch};
+    Object.keys(patch).forEach(k=>{ if(patch[k]===null) delete next[k]; }); setRoutes(next); await dSet("routes",next); }
+
+  async function assignDay(id,day){
+    await mutate(arr=>{ const p=arr.find(x=>x.id===id); if(!p) return arr; p.day=day;
+      const mx=Math.max(0,...arr.filter(x=>x.day===day&&x.id!==id).map(x=>x.order??0)); p.order=day?mx+1:0; return arr; });
+    say(day?`${day} 일정에 담았어요`:"미정으로 옮겼어요");
+  }
+  async function move(id,dir){
+    await mutate(arr=>{ const t=arr.find(y=>y.id===id); if(!t||!t.day) return arr;
+      const list=arr.filter(x=>x.day===t.day).sort((a,b)=>(a.order??0)-(b.order??0));
+      const i=list.findIndex(x=>x.id===id), j=i+dir; if(i<0||j<0||j>=list.length) return arr;
+      const tmp=list[i].order; list[i].order=list[j].order; list[j].order=tmp; return arr; });
+  }
+  async function removePlace(p){ if(!confirm(`'${p.name}' 삭제할까요?`)) return;
+    await mutate(arr=>arr.filter(x=>x.id!==p.id)); LS.del("img-"+p.id); setDetailId(null); say("삭제했어요"); }
+  async function updatePlace(id,patch){ await mutate(arr=>{ const p=arr.find(x=>x.id===id); if(p) Object.assign(p,patch); return arr; }); }
+  async function createPlace(data,thumb){
+    const id=uid();
+    if(thumb){ LS.set("img-"+id,thumb); imgLoaded.current.add(id); }
+    await mutate(arr=>{ const mx=Math.max(0,...arr.filter(x=>x.day===data.day).map(x=>x.order??0));
+      arr.push({...data,id,order:data.day?mx+1:0,stayMin:60,hasImg:!!thumb,addedBy:me||"익명",createdAt:Date.now()}); return arr; });
+    if(thumb) setImgs(prev=>({...prev,[id]:thumb}));
+    say(data.day?`${data.day}에 담았어요`:"위시리스트에 담았어요");
+  }
+  async function attachPhoto(id,file){
+    try{ const small=await compressImage(file,320,.72); LS.set("img-"+id,small); imgLoaded.current.add(id);
+      setImgs(prev=>({...prev,[id]:small})); await updatePlace(id,{hasImg:true}); say("사진을 붙였어요"); }
+    catch(e){ say("이미지 처리 실패"); }
+  }
+  async function setModeSave(m){ setMode(m); await dSet("mode",m); }
+
+  const dayItems=(d)=> places.filter(p=>p.day===d).sort((a,b)=>(a.order??0)-(b.order??0));
+  const detailP=detailId?places.find(x=>x.id===detailId):null;
+
+  if(!ready) return <div style={{padding:"40vh 0",textAlign:"center",color:"var(--sub)"}}><Ic n="sparkle" s={26} c="var(--pine)"/><div style={{marginTop:10,fontSize:13,fontWeight:700}}>불러오는 중…</div></div>;
+
+  return (
+    <div>
+      {/* 헤더 — 방문자수/스피너 제거, 깔끔하게 */}
+      <div style={{position:"sticky",top:0,zIndex:20,background:"rgba(237,239,234,.92)",backdropFilter:"blur(8px)",borderBottom:"1px solid var(--line)",padding:"13px 16px 11px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <svg width="30" height="24" viewBox="0 0 30 24">
+            <path d="M2,22 L12,4 L15,9 L18,4 L28,22 Z" fill="var(--pine)"/>
+            <path d="M9.5,8.5 L12,4 L15,9 L18,4 L20.5,8.5 Q15,12.5 9.5,8.5 Z" fill="#fff"/>
+            <circle cx="25" cy="5" r="2.6" fill="var(--ember)"/>
+          </svg>
+          <div>
+            <div style={{fontWeight:800,fontSize:16.5,letterSpacing:"-.01em",lineHeight:1.05}}>후지 원정대</div>
+            <div style={{fontSize:10.5,color:"var(--sub)",fontWeight:700,letterSpacing:".03em"}}>9/3(목)–9/6(일) · 4인 {SHARED?"· 공유중":""}</div>
+          </div>
+        </div>
+        <button onClick={()=>setNameOpen(true)} style={{background:"var(--paper)",borderRadius:20,padding:"7px 14px",fontSize:12.5,fontWeight:800,color:"var(--pine)",boxShadow:"inset 0 0 0 1.5px var(--line)"}}>{me||"이름 설정"}</button>
+      </div>
+
+      {tab==="cal" && (
+        <div className="fade">
+          {/* 교통수단 토글만 상단에 (한 줄) */}
+          <div style={{display:"flex",justifyContent:"flex-end",padding:"10px 14px 0"}}>
+            <div style={{display:"inline-flex",background:"var(--paper)",borderRadius:20,padding:3,boxShadow:"inset 0 0 0 1.5px var(--line)"}}>
+              {[["transit","train","대중교통"],["car","car","자가용"]].map(([k,ic,t])=>(
+                <button key={k} onClick={()=>setModeSave(k)} style={{display:"flex",alignItems:"center",gap:5,borderRadius:18,padding:"6px 12px",fontSize:12,fontWeight:800,background:mode===k?"var(--pine)":"transparent",color:mode===k?"#fff":"var(--sub)"}}><Ic n={ic} s={13}/>{t}</button>
+              ))}
+            </div>
+          </div>
+          <Board places={places} imgs={imgs} routes={routes} mode={mode} dayItems={dayItems} openDetail={id=>setDetailId(id)} onDrop={assignDay}/>
+          <div style={{padding:"0 16px",marginTop:-84,position:"relative"}}>
+            <div style={{display:"flex",gap:6,justifyContent:"center",flexWrap:"wrap",marginBottom:8}}>
+              {DAYS.map(d=><button key={d.id} onClick={()=>setOpenDay(d.id)} style={{fontSize:11,fontWeight:800,color:d.raw,background:"var(--paper)",border:"1px solid var(--line)",borderRadius:16,padding:"5px 11px"}}>{d.id} 타임라인 →</button>)}
+            </div>
+          </div>
+        </div>
+      )}
+      {tab==="map" && <div className="fade"><MapView places={places} dayItems={dayItems} openDetail={id=>setDetailId(id)}/></div>}
+      {tab==="places" && <div className="fade"><PlacesView places={places} imgs={imgs} dayItems={dayItems} openDetail={id=>setDetailId(id)} assignDay={assignDay} onAdd={()=>setAddOpen(true)}/></div>}
+
+      {/* 하단 탭 */}
+      <div style={{position:"fixed",bottom:0,left:0,right:0,zIndex:30,display:"flex",justifyContent:"center",pointerEvents:"none"}}>
+        <div style={{width:"100%",maxWidth:480,background:"#fff",borderTop:"1px solid var(--line)",display:"flex",pointerEvents:"auto",paddingBottom:"env(safe-area-inset-bottom)"}}>
+          {[["cal","cal","일정"],["map","map","지도"],["places","list","장소"]].map(([k,ic,t])=>(
+            <button key={k} onClick={()=>setTab(k)} style={{flex:1,padding:"10px 0 8px",color:tab===k?"var(--pine)":"#9AA5AE",display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
+              <Ic n={ic} s={21} w={tab===k?2.4:2}/><span style={{fontSize:10.5,fontWeight:800}}>{t}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {toast && <div style={{position:"fixed",bottom:78,left:"50%",transform:"translateX(-50%)",background:"var(--ink)",color:"#fff",borderRadius:20,padding:"9px 18px",fontSize:13,fontWeight:700,zIndex:60,whiteSpace:"nowrap",boxShadow:"0 4px 14px rgba(0,0,0,.25)"}}>{toast}</div>}
+
+      {addOpen && <AddModal onClose={()=>setAddOpen(false)} onCreate={createPlace}/>}
+      {detailP && <DetailModal p={detailP} img={imgs[detailP.id]} onClose={()=>setDetailId(null)} assignDay={assignDay} updatePlace={updatePlace} removePlace={removePlace} onAttach={attachPhoto}/>}
+      {openDay && <DayTimeline dayId={openDay} places={places} imgs={imgs} routes={routes} mode={mode} dayItems={dayItems} openDetail={id=>{setOpenDay(null);setDetailId(id);}} move={move} onSaveRoutes={saveRoutes} say={say} onBack={()=>setOpenDay(null)}/>}
+      {nameOpen && <NameModal onClose={()=>setNameOpen(false)} onPick={async n=>{ setMe(n); LS.set("me",n); setNameOpen(false); say(`${n} 님, 반가워요!`); }}/>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
