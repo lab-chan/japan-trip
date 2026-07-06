@@ -65,28 +65,68 @@ const DAYS = [
 ];
 const dayRaw = (id)=> (DAYS.find(d=>d.id===id)||{}).raw || "#9AA5AE";
 const CATS = { 맛집:"🍜", 카페:"☕", 관광:"⛩️", 쇼핑:"🛍️", 숙소:"🛏️", 자연:"⛰️", 교통:"🚉", 기타:"📍" };
+const TRANSPORTS = {
+  transit:{ label:"대중교통", icon:"train", gm:"transit" },
+  car:{ label:"자가용", icon:"car", gm:"driving" },
+  walk:{ label:"도보", icon:"walk", gm:"walking" },
+  none:{ label:"해당 없음", icon:"clock", gm:"" },
+};
+function transportOf(p){
+  if(!p) return "transit";
+  if(p.transport) return p.transport;
+  const text=((p.name||"")+" "+(p.desc||"")+" "+(p.area||"")).toLowerCase();
+  if(/등산|하산|정상|산장|합목|후지산|mount|climb|trail/.test(text)) return "walk";
+  if(p.category==="교통" && /도착|출발|공항/.test(text)) return "none";
+  return "transit";
+}
+function TransportSelect({value,onChange,small=false}){
+  const v=TRANSPORTS[value]?value:"transit";
+  const entries=Object.entries(TRANSPORTS);
+  if(small){
+    const idx=entries.findIndex(([k])=>k===v);
+    const [next]=entries[(idx+1)%entries.length];
+    const tr=TRANSPORTS[v];
+    return (
+      <button type="button" title={`이동수단: ${tr.label} · 누르면 변경`} aria-label={`이동수단 ${tr.label}`}
+        onClick={e=>{e.stopPropagation();onChange(next);}}
+        style={{width:20,height:20,borderRadius:7,border:"1px solid var(--line)",background:"var(--paper)",display:"inline-flex",alignItems:"center",justifyContent:"center",color:"var(--pine)",padding:0,flexShrink:0,boxShadow:"0 1px 2px rgba(35,43,49,.05)"}}>
+        <Ic n={tr.icon} s={12}/>
+      </button>
+    );
+  }
+  return (
+    <div onClick={e=>e.stopPropagation()} style={{display:"inline-flex",gap:5,flexWrap:"wrap"}}>
+      {entries.map(([k,o])=>(
+        <button key={k} type="button" onClick={()=>onChange(k)} title={o.label}
+          style={{display:"inline-flex",alignItems:"center",gap:5,borderRadius:18,border:"1.5px solid var(--line)",background:v===k?"var(--pine)":"#fff",color:v===k?"#fff":"var(--sub)",padding:"7px 10px",fontSize:12,fontWeight:800}}>
+          <Ic n={o.icon} s={13}/><span>{o.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const SEEDS = [
   { id:"seed-nrt-in", name:"나리타공항 도착", nameJa:"成田空港", area:"나리타", category:"교통",
     desc:"RF392 · 09:40 착륙", lat:35.772, lng:140.3929, day:"9/3", order:0,
-    stayMin:50, fixedTime:"09:40", locked:true, addedBy:"확정" },
+    stayMin:50, fixedTime:"09:40", locked:true, transport:"none", addedBy:"확정" },
   { id:"seed-5th", name:"후지산 5합목", nameJa:"富士スバルライン五合目", area:"후지산", category:"자연",
     desc:"요시다 루트 시작 · 고도적응", lat:35.3966, lng:138.7328, day:"9/3", order:1,
-    stayMin:70, travelMin:255, travelNote:"공항→5합목 버스·환승", addedBy:"확정" },
+    stayMin:70, travelMin:255, travelNote:"공항→5합목 버스·환승", transport:"transit", addedBy:"확정" },
   { id:"seed-hut", name:"산장 흉돌에도야", nameJa:"本八合目 胸突江戸屋", area:"본8합목", category:"숙소",
     desc:"체크인 15:00~18:30 · 석식", lat:35.3703, lng:138.7346, day:"9/3", order:2,
-    stayMin:0, travelMin:270, travelNote:"등산 약 4~5시간", addedBy:"확정",
+    stayMin:0, travelMin:270, travelNote:"등산 약 4~5시간", transport:"walk", addedBy:"확정",
     memo:"예약 58-260903-418037 · ☎ 090-7031-3517 · 소등 20:00 · 체크아웃 06:30까지",
     url:"https://www.yamatan.net/en/hut/munatsukiedoya" },
   { id:"seed-summit", name:"후지산 정상", nameJa:"剣ヶ峰", area:"후지산", category:"자연",
     desc:"등정 · 분화구 한 바퀴", lat:35.3606, lng:138.7274, day:"9/4", order:0,
-    stayMin:60, travelMin:110, travelNote:"본8합목→정상 등산", addedBy:"확정" },
+    stayMin:60, travelMin:110, travelNote:"본8합목→정상 등산", transport:"walk", addedBy:"확정" },
   { id:"seed-down", name:"5합목 하산 완료", nameJa:"五合目", area:"후지산", category:"교통",
     desc:"요시다 루트 하산", lat:35.3966, lng:138.7328, day:"9/4", order:1,
-    stayMin:30, travelMin:200, travelNote:"하산 약 3~3.5시간", addedBy:"확정" },
+    stayMin:30, travelMin:200, travelNote:"하산 약 3~3.5시간", transport:"walk", addedBy:"확정" },
   { id:"seed-nrt-out", name:"나리타공항 출발", nameJa:"成田空港", area:"나리타", category:"교통",
     desc:"RF323 · 19:30 이륙", lat:35.772, lng:140.3929, day:"9/6", order:99,
-    stayMin:0, fixedTime:"17:30", locked:true, addedBy:"확정",
+    stayMin:0, fixedTime:"17:30", locked:true, transport:"transit", addedBy:"확정",
     memo:"이륙 2시간 전(17:30) 공항 도착 목표" },
 ];
 
@@ -127,21 +167,28 @@ function havKm(a,b){ const R=6371,r=Math.PI/180;
 function heur(a,b){ const d=havKm(a,b);
   const transit=d<1.2?Math.round(d*15+4):d<40?Math.round(12+d*2.2):Math.round(30+d*1.15);
   const car=d<1.2?Math.round(d*4+4):d<40?Math.round(8+d*2.0):Math.round(15+d*0.9);
-  return { transit:Math.max(transit,3), car:Math.max(car,2) }; }
-function resolveLeg(a,b,routes,mode){
+  const walk=d<1.2?Math.round(d*14+3):Math.round(d*13+6);
+  return { transit:Math.max(transit,3), car:Math.max(car,2), walk:Math.max(walk,3) }; }
+function resolveLeg(a,b,routes){
+  const mode=transportOf(b);
   const r=routes[a.id+"|"+b.id];
-  if(r&&r.manual!=null) return { min:r.manual, type:"manual" };
-  if(b.travelMin!=null) return { min:b.travelMin, type:"seed", note:b.travelNote };
+  if(mode==="none") return { min:0, type:"none", mode };
+  if(r&&r.manual!=null) return { min:r.manual, type:"manual", mode };
+  if(b.travelMin!=null) return { min:b.travelMin, type:"seed", note:b.travelNote, mode };
   const h=heur(a,b);
-  return { min:mode==="car"?h.car:h.transit, ...h, type:"est" };
+  const min=mode==="car"?h.car:mode==="walk"?h.walk:h.transit;
+  return { min, ...h, type:"est", mode };
 }
-function computeDay(items,startStr,routes,mode){
+function computeDay(items,startStr,routes){
   let t=toMin(startStr||"09:00"); const rows=[];
   items.forEach((it,i)=>{
     let leg=null;
-    if(i===0){ if(it.travelMin!=null){leg={min:it.travelMin,type:"seed",note:it.travelNote};t+=it.travelMin;}
-      else if(it.fixedTime!=null) t=toMin(it.fixedTime); }
-    else { leg=resolveLeg(items[i-1],it,routes,mode); t+=leg.min; }
+    if(i===0){
+      const mode=transportOf(it);
+      if(it.travelMin!=null&&mode!=="none"){leg={min:it.travelMin,type:"seed",note:it.travelNote,mode};t+=it.travelMin;}
+      else if(it.fixedTime!=null) t=toMin(it.fixedTime);
+    }
+    else { leg=resolveLeg(items[i-1],it,routes); t+=leg.min; }
     let late=false;
     if(it.fixedTime!=null&&i>0) late=t>toMin(it.fixedTime)+1;
     rows.push({ ...it, _leg:leg, _arrive:t, _late:late });
@@ -353,6 +400,7 @@ function Ic({n,s=20,c="currentColor",w=2}){
     ext:"M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3",
     train:"M8 3h8a3 3 0 013 3v8a3 3 0 01-3 3H8a3 3 0 01-3-3V6a3 3 0 013-3zM5 17l-2 4M19 17l2 4M8 21h8M8 10h8",
     car:"M5 11l1.5-4.5A2 2 0 018.4 5h7.2a2 2 0 011.9 1.5L19 11M5 11h14v6H5v-6zM7 17v2M17 17v2M7 14h.01M17 14h.01",
+    walk:"M13 4a2 2 0 100-4 2 2 0 000 4zM10 22l2-7-3-3M14 22l-2-7 2-4M8 12l3-3 4 2 3 0",
     up:"M18 15l-6-6-6 6", down:"M6 9l6 6 6-6", lock:"M6 10V7a6 6 0 1112 0v3M5 10h14v11H5z",
     check:"M20 6L9 17l-5-5", clock:"M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2",
     edit:"M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z",
@@ -362,49 +410,60 @@ function Ic({n,s=20,c="currentColor",w=2}){
   return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">{parts.map((p,i)=><path key={i} d={p}/>)}</svg>;
 }
 
-/* ═══════════════════════ 4일 보드형 캘린더 (한 화면) ═══════════════════════ */
-function Board({places,imgs,routes,mode,dayItems,openDetail,onDrop}){
+/* ═══════════════════════ 시간표형 캘린더 (시간 × 날짜) ═══════════════════════ */
+function TimeGrid({places,imgs,routes,dayItems,openDetail,onDrop,updatePlace,say}){
   const [drag,setDrag]=useState(null);
-  const summary=(id)=>{ const it=dayItems(id).filter(p=>!p.locked); if(!it.length) return null;
-    const cats=[...new Set(it.map(p=>p.category))].slice(0,3).map(c=>CATS[c]).join(" ");
-    return `${it.length}곳 ${cats}`; };
-  return (
-    <div style={{padding:"10px 12px 96px"}}>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-        {DAYS.map(day=>{
-          const rows=computeDay(dayItems(day.id),startFor(day.id),routes,mode);
-          return (
-            <div key={day.id}
-              onDragOver={e=>{e.preventDefault();}}
-              onDrop={e=>{e.preventDefault(); if(drag) onDrop(drag,day.id); setDrag(null);}}
-              style={{background:"var(--paper)",borderRadius:16,border:"1px solid var(--line)",boxShadow:"var(--shadow)",overflow:"hidden",minHeight:130,display:"flex",flexDirection:"column"}}>
-              <div style={{padding:"9px 11px 8px",borderTop:`3px solid ${day.raw}`}}>
-                <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between"}}>
-                  <div style={{fontWeight:800,fontSize:15}}>{day.id}<span style={{fontSize:11,color:"var(--sub)",marginLeft:3}}>({day.dow})</span></div>
-                </div>
-                <div style={{fontSize:10.5,color:day.raw,fontWeight:700,marginTop:2,minHeight:13}}>{summary(day.id)||"비어 있음"}</div>
-              </div>
-              <div style={{padding:"0 8px 9px",display:"flex",flexDirection:"column",gap:5,flex:1}}>
-                {rows.length===0 && <div style={{fontSize:10.5,color:"var(--sub)",textAlign:"center",padding:"14px 4px",lineHeight:1.5}}>장소 탭에서<br/>여기로 담기</div>}
-                {rows.map(r=>(
-                  <div key={r.id} draggable={!r.locked} onDragStart={()=>setDrag(r.id)} onClick={()=>openDetail(r.id)}
-                    style={{background:"#fff",border:"1px solid var(--line)",borderLeft:`3px solid ${day.raw}`,borderRadius:9,padding:"6px 7px",display:"flex",gap:6,alignItems:"center",cursor:"pointer"}}>
-                    <Thumb src={imgs[r.id]} cat={r.category} size={28}/>
-                    <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontSize:11.5,fontWeight:800,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{r.locked?"🔒":""}{r.name}</div>
-                      <div style={{fontSize:9.5,color:r._late?"var(--danger)":"var(--sub)",fontWeight:700,fontVariantNumeric:"tabular-nums"}}>
-                        {r.fixedTime&&!r._late?r.fixedTime:fmtT(r._arrive)}{r._late?" ⚠":""}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+  const rowsByDay={};
+  DAYS.forEach(day=>{ rowsByDay[day.id]=computeDay(dayItems(day.id),startFor(day.id),routes); });
+  const times=[...new Set(DAYS.flatMap(d=>rowsByDay[d.id].map(r=>Math.round(r._arrive))))].sort((a,b)=>a-b);
+  const cols="48px repeat(4, minmax(102px, 1fr))";
+  const moveMsg=(r,m)=>{ updatePlace(r.id,{transport:m}); say(`${r.name} 이동수단: ${TRANSPORTS[m].label}`); };
+  const EventCard=({r,day})=>(
+    <div key={r.id} draggable={!r.locked} onDragStart={()=>setDrag(r.id)} onClick={()=>openDetail(r.id)}
+      style={{background:"#fff",border:"1px solid var(--line)",borderLeft:`3px solid ${day.raw}`,borderRadius:9,padding:"7px 6px",cursor:"pointer",boxShadow:"0 1px 4px rgba(35,43,49,.04)",minHeight:38}}>
+      <div style={{display:"flex",gap:4,alignItems:"flex-start",minWidth:0}}>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontSize:12.1,fontWeight:850,lineHeight:1.25,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",wordBreak:"keep-all"}}>{r.locked?"🔒 ":""}{r.name}</div>
+          {r._late&&<div style={{fontSize:9.5,color:"var(--danger)",fontWeight:900,marginTop:2}}>시간 지연 ⚠</div>}
+        </div>
+        <TransportSelect value={transportOf(r)} small onChange={m=>moveMsg(r,m)}/>
       </div>
-      <div style={{fontSize:11,color:"var(--sub)",marginTop:10,lineHeight:1.6,textAlign:"center"}}>
-        카드를 다른 날로 <b>끌어다 놓으면</b> 이동해요. 시각은 순서·머문 시간·이동시간으로 자동 계산됩니다.
+    </div>
+  );
+  return (
+    <div style={{padding:"10px 10px 96px"}}>
+      <div style={{overflowX:"auto",paddingBottom:4}}>
+        <div style={{minWidth:456,background:"var(--paper)",border:"1px solid var(--line)",borderRadius:16,overflow:"hidden",boxShadow:"var(--shadow)"}}>
+          <div style={{display:"grid",gridTemplateColumns:cols,background:"#F6F7F4",borderBottom:"1px solid var(--line)"}}>
+            <div style={{padding:"10px 6px",fontSize:11,fontWeight:900,color:"var(--sub)",textAlign:"center"}}>시간</div>
+            {DAYS.map(day=>(
+              <div key={day.id} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault(); if(drag) onDrop(drag,day.id); setDrag(null);}}
+                style={{padding:"8px 6px",borderLeft:"1px solid var(--line)",borderTop:`3px solid ${day.raw}`,textAlign:"center"}}>
+                <div style={{fontWeight:900,fontSize:13,color:"var(--ink)"}}>{day.id}</div>
+                <div style={{fontWeight:800,fontSize:10,color:day.raw}}>({day.dow})</div>
+              </div>
+            ))}
+          </div>
+          {times.length===0 ? (
+            <div style={{padding:"28px 0",textAlign:"center",fontSize:12.5,color:"var(--sub)"}}>아직 일정이 없어요. 장소 탭에서 날짜를 배정해줘요.</div>
+          ) : times.map(t=>(
+            <div key={t} style={{display:"grid",gridTemplateColumns:cols,borderTop:"1px solid var(--line)",minHeight:72}}>
+              <div style={{padding:"10px 4px",fontSize:11.5,fontWeight:900,color:"var(--sub)",textAlign:"center",fontVariantNumeric:"tabular-nums",background:"#FAFAF7"}}>{fmtT(t)}</div>
+              {DAYS.map(day=>{
+                const cell=rowsByDay[day.id].filter(r=>Math.round(r._arrive)===t);
+                return (
+                  <div key={day.id+"-"+t} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault(); if(drag) onDrop(drag,day.id); setDrag(null);}}
+                    style={{padding:5,borderLeft:"1px solid var(--line)",display:"flex",flexDirection:"column",gap:5,background:cell.length?"#fff":"rgba(255,255,255,.5)"}}>
+                    {cell.map(r=><EventCard key={r.id} r={r} day={day}/>) }
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{fontSize:11,color:"var(--sub)",marginTop:9,lineHeight:1.55,textAlign:"center"}}>
+        카드를 다른 날짜 칸으로 끌어다 놓으면 이동해요. 시간은 순서·머문 시간·이동시간으로 자동 계산됩니다.
       </div>
     </div>
   );
@@ -418,15 +477,15 @@ function startFor(dayId){
 }
 
 /* ═══════════════════════ 하루 상세(타임라인) ═══════════════════════ */
-function DayTimeline({dayId,places,imgs,routes,mode,dayItems,openDetail,move,onSaveRoutes,say,onBack}){
+function DayTimeline({dayId,places,imgs,routes,dayItems,openDetail,move,updatePlace,onSaveRoutes,say,onBack}){
   const day=DAYS.find(d=>d.id===dayId);
-  const rows=computeDay(dayItems(dayId),startFor(dayId),routes,mode);
+  const rows=computeDay(dayItems(dayId),startFor(dayId),routes);
   return (
     <Sheet title={`${day.id} (${day.dow}) 타임라인`} onClose={onBack}>
       {rows.length===0 && <div style={{fontSize:13,color:"var(--sub)",textAlign:"center",padding:"30px 0"}}>담긴 장소가 없어요.</div>}
       {rows.map((r,i)=>(
         <div key={r.id}>
-          {r._leg && <Leg leg={r._leg} a={i>0?rows[i-1]:null} b={r} mode={mode} onSaveRoutes={onSaveRoutes} say={say}/>}
+          {r._leg && <Leg leg={r._leg} a={i>0?rows[i-1]:null} b={r} onSaveRoutes={onSaveRoutes} say={say}/>} 
           <div onClick={()=>openDetail(r.id)} style={{background:"#fff",borderRadius:13,padding:"10px 12px",display:"flex",gap:10,alignItems:"center",border:"1px solid var(--line)",borderLeft:`4px solid ${day.raw}`,cursor:"pointer",marginBottom:2}}>
             <Thumb src={imgs[r.id]} cat={r.category} size={44}/>
             <div style={{flex:1,minWidth:0}}>
@@ -436,6 +495,9 @@ function DayTimeline({dayId,places,imgs,routes,mode,dayItems,openDetail,move,onS
               </div>
               <div style={{fontSize:11.5,color:"var(--sub)",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
                 {CATS[r.category]||"📍"} {r.desc||r.area}{r.stayMin?` · ${fmtDur(r.stayMin)} 머묾`:""}
+              </div>
+              <div onClick={e=>e.stopPropagation()} style={{marginTop:5}}>
+                <TransportSelect value={transportOf(r)} small onChange={m=>{updatePlace(r.id,{transport:m});say(`${r.name} 이동수단: ${TRANSPORTS[m].label}`);}}/>
               </div>
               {r._late&&<div style={{fontSize:11,color:"var(--danger)",fontWeight:800,marginTop:2}}>⚠ 예정 {r.fixedTime}보다 늦어요</div>}
             </div>
@@ -453,24 +515,24 @@ function DayTimeline({dayId,places,imgs,routes,mode,dayItems,openDetail,move,onS
     </Sheet>
   );
 }
-function Leg({leg,a,b,mode,onSaveRoutes,say}){
+function Leg({leg,a,b,onSaveRoutes,say}){
   const [open,setOpen]=useState(false); const [val,setVal]=useState("");
   const key=a&&b?a.id+"|"+b.id:null;
-  const gm=a&&b?`https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=${mode==="car"?"driving":"transit"}`:null;
-  const badge=leg.type==="manual"?"직접":leg.type==="seed"?"일정":"추정";
+  const mode=leg.mode||transportOf(b);
+  const tr=TRANSPORTS[mode]||TRANSPORTS.transit;
+  const gm=a&&b&&tr.gm?`https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=${tr.gm}`:null;
+  const badge=leg.type==="manual"?"직접":leg.type==="seed"?"일정":leg.type==="none"?"없음":"추정";
   return (
     <div style={{padding:"2px 0 2px 22px",position:"relative"}}>
       <div style={{position:"absolute",left:32,top:0,bottom:0,borderLeft:"2px dashed var(--landline)"}}/>
       <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",padding:"5px 0"}}>
-        <button onClick={()=>{if(key){setVal(String(leg.min));setOpen(!open);}}} style={{display:"flex",alignItems:"center",gap:6,background:"var(--pine-soft)",borderRadius:20,padding:"4px 10px",fontSize:11.5,color:"var(--pine)",fontWeight:700}}>
-          {leg.type==="seed"||leg.type==="manual"
-            ? <><Ic n={mode==="car"?"car":"train"} s={12}/>{fmtDur(leg.min)}{leg.note?` · ${leg.note}`:""}</>
-            : <><Ic n="train" s={12}/><span style={{fontWeight:mode==="transit"?800:500,opacity:mode==="transit"?1:.5}}>{fmtDur(leg.transit)}</span><Ic n="car" s={12}/><span style={{fontWeight:mode==="car"?800:500,opacity:mode==="car"?1:.5}}>{fmtDur(leg.car)}</span></>}
+        <button onClick={()=>{if(key&&mode!=="none"){setVal(String(leg.min));setOpen(!open);}}} style={{display:"flex",alignItems:"center",gap:6,background:"var(--pine-soft)",borderRadius:20,padding:"4px 10px",fontSize:11.5,color:"var(--pine)",fontWeight:700}}>
+          <Ic n={tr.icon} s={12}/>{tr.label} · {mode==="none"?"이동 없음":fmtDur(leg.min)}{leg.note?` · ${leg.note}`:""}
           <span style={{fontSize:9,background:"#fff",borderRadius:6,padding:"1px 5px",color:"var(--sub)"}}>{badge}</span>
         </button>
         {gm&&<a href={gm} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} style={{display:"flex",alignItems:"center",gap:3,fontSize:11,color:"var(--sub)",textDecoration:"none",fontWeight:700}}>구글맵 <Ic n="ext" s={11}/></a>}
       </div>
-      {open&&key&&(
+      {open&&key&&mode!=="none"&&(
         <div style={{display:"flex",gap:6,alignItems:"center",padding:"2px 0 8px"}}>
           <input type="number" value={val} onChange={e=>setVal(e.target.value)} style={{...inputCss,width:80,padding:"6px 8px",fontSize:13}}/>
           <span style={{fontSize:12,color:"var(--sub)"}}>분</span>
@@ -560,7 +622,7 @@ function PlacesView({places,imgs,dayItems,openDetail,assignDay,onAdd}){
             <Thumb src={imgs[p.id]} cat={p.category}/>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontWeight:800,fontSize:14,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{p.name}</div>
-              <div style={{fontSize:11.5,color:"var(--sub)",marginTop:2}}>{CATS[p.category]||"📍"} {p.area||"위치 확인 중"}{p.addedBy?` · ${p.addedBy}`:""}</div>
+              <div style={{fontSize:11.5,color:"var(--sub)",marginTop:2}}>{CATS[p.category]||"📍"} {p.area||"위치 확인 중"}</div>
             </div>
             <DayDots value={null} small onPick={d=>assignDay(p.id,d)}/>
           </div>
@@ -757,11 +819,15 @@ function DetailModal({p,img,onClose,assignDay,updatePlace,removePlace,onAttach})
           {p.nameJa&&<div style={{fontSize:12,color:"var(--sub)",marginTop:2}}>{p.nameJa}</div>}
           <div style={{fontSize:12.5,color:"var(--sub)",marginTop:5}}>{CATS[p.category]||"📍"} {p.category} · {p.area||"지역 미상"}</div>
           {p.desc&&<div style={{fontSize:12.5,marginTop:4}}>{p.desc}</div>}
-          {p.addedBy&&<div style={{fontSize:11,color:"var(--sub)",marginTop:5}}>담은 사람 · {p.addedBy}</div>}
         </div>
       </div>
       {p.memo&&<div style={{fontSize:12,color:"var(--sub)",background:"var(--pine-soft)",borderRadius:10,padding:"9px 11px",marginTop:12,lineHeight:1.55}}>{p.memo}</div>}
       <div style={{marginTop:16}}><span style={lab}>날짜 배정</span><DayDots value={p.day} onPick={d=>assignDay(p.id,d)}/></div>
+      <div style={{marginTop:16}}>
+        <span style={lab}>이 일정으로 가는 이동수단</span>
+        <TransportSelect value={transportOf(p)} onChange={m=>updatePlace(p.id,{transport:m})}/>
+        <div style={{fontSize:11,color:"var(--sub)",marginTop:6}}>이전 일정에서 이 장소로 이동할 때 기준이에요. 첫 일정은 필요 없으면 “해당 없음”으로 두면 됩니다.</div>
+      </div>
       <div style={{display:"flex",gap:16,marginTop:16,alignItems:"flex-end",flexWrap:"wrap"}}>
         <div>
           <span style={lab}>머무는 시간</span>
@@ -785,22 +851,6 @@ function DetailModal({p,img,onClose,assignDay,updatePlace,removePlace,onAttach})
     </Sheet>
   );
 }
-function NameModal({onClose,onPick}){
-  const [v,setV]=useState("");
-  return (
-    <Sheet title="이름 설정" onClose={onClose}>
-      <div style={{fontSize:13,color:"var(--sub)",marginBottom:12}}>장소를 담을 때 담은 사람으로 표시돼요.</div>
-      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
-        {["재현","찬호"].map(n=><button key={n} onClick={()=>onPick(n)} style={{background:"var(--pine)",color:"#fff",borderRadius:20,padding:"10px 18px",fontWeight:800,fontSize:14}}>{n}</button>)}
-      </div>
-      <div style={{display:"flex",gap:6}}>
-        <input style={{...inputCss,flex:1}} placeholder="직접 입력" value={v} onChange={e=>setV(e.target.value)}/>
-        <button onClick={()=>v.trim()&&onPick(v.trim())} style={{background:"var(--ink)",color:"#fff",borderRadius:10,padding:"0 16px",fontWeight:800}}><Ic n="check" s={16}/></button>
-      </div>
-    </Sheet>
-  );
-}
-
 /* ═══════════════════════ 메인 ═══════════════════════ */
 function App(){
   const [ready,setReady]=useState(false);
@@ -808,23 +858,20 @@ function App(){
   const [places,setPlaces]=useState([]);
   const [imgs,setImgs]=useState({});
   const [routes,setRoutes]=useState({});
-  const [mode,setMode]=useState("transit");
-  const [me,setMe]=useState("");
-  const [nameOpen,setNameOpen]=useState(false);
   const [addOpen,setAddOpen]=useState(false);
   const [detailId,setDetailId]=useState(null);
   const [openDay,setOpenDay]=useState(null);
   const [toast,setToast]=useState("");
   const imgLoaded=useRef(new Set());
   const modalOpen=useRef(false);
-  modalOpen.current=addOpen||!!detailId||nameOpen||!!openDay;
+  modalOpen.current=addOpen||!!detailId||!!openDay;
   const say=(m)=>{ setToast(m); setTimeout(()=>setToast(""),2100); };
 
   const load=useCallback(async(first)=>{
-    let [pl,rt,md,myName]=await Promise.all([dGet("places"),dGet("routes"),dGet("mode"),Promise.resolve(LS.get("me"))]);
+    let [pl,rt]=await Promise.all([dGet("places"),dGet("routes")]);
     if(!pl){ pl=SEEDS; if(first) await dSet("places",SEEDS); }
-    setPlaces(pl); if(rt) setRoutes(rt); if(md) setMode(md);
-    if(myName) setMe(myName); else if(first) setNameOpen(true);
+    pl=pl.map(p=>({...p,transport:transportOf(p)}));
+    setPlaces(pl); if(rt) setRoutes(rt);
     // 저장된 썸네일 로드
     const need=pl.filter(p=>p.hasImg&&!imgLoaded.current.has(p.id));
     const got={};
@@ -857,7 +904,7 @@ function App(){
     const id=uid();
     if(thumb){ LS.set("img-"+id,thumb); imgLoaded.current.add(id); }
     await mutate(arr=>{ const mx=Math.max(0,...arr.filter(x=>x.day===data.day).map(x=>x.order??0));
-      arr.push({...data,id,order:data.day?mx+1:0,stayMin:60,hasImg:!!thumb,addedBy:me||"익명",createdAt:Date.now()}); return arr; });
+      arr.push({...data,id,order:data.day?mx+1:0,stayMin:60,hasImg:!!thumb,transport:data.transport||"transit",createdAt:Date.now()}); return arr; });
     if(thumb) setImgs(prev=>({...prev,[id]:thumb}));
     say(data.day?`${data.day}에 담았어요`:"위시리스트에 담았어요");
   }
@@ -866,8 +913,6 @@ function App(){
       setImgs(prev=>({...prev,[id]:small})); await updatePlace(id,{hasImg:true}); say("사진을 붙였어요"); }
     catch(e){ say("이미지 처리 실패"); }
   }
-  async function setModeSave(m){ setMode(m); await dSet("mode",m); }
-
   const dayItems=(d)=> places.filter(p=>p.day===d).sort((a,b)=>(a.order??0)-(b.order??0));
   const detailP=detailId?places.find(x=>x.id===detailId):null;
 
@@ -888,20 +933,12 @@ function App(){
             <div style={{fontSize:10.5,color:"var(--sub)",fontWeight:700,letterSpacing:".03em"}}>9/3(목)–9/6(일) · 4인 {SHARED?"· 공유중":""}</div>
           </div>
         </div>
-        <button onClick={()=>setNameOpen(true)} style={{background:"var(--paper)",borderRadius:20,padding:"7px 14px",fontSize:12.5,fontWeight:800,color:"var(--pine)",boxShadow:"inset 0 0 0 1.5px var(--line)"}}>{me||"이름 설정"}</button>
+        <div style={{background:"var(--paper)",borderRadius:20,padding:"7px 12px",fontSize:11.5,fontWeight:800,color:"var(--pine)",boxShadow:"inset 0 0 0 1.5px var(--line)"}}>{SHARED?"공유 저장":"기기 저장"}</div>
       </div>
 
       {tab==="cal" && (
         <div className="fade">
-          {/* 교통수단 토글만 상단에 (한 줄) */}
-          <div style={{display:"flex",justifyContent:"flex-end",padding:"10px 14px 0"}}>
-            <div style={{display:"inline-flex",background:"var(--paper)",borderRadius:20,padding:3,boxShadow:"inset 0 0 0 1.5px var(--line)"}}>
-              {[["transit","train","대중교통"],["car","car","자가용"]].map(([k,ic,t])=>(
-                <button key={k} onClick={()=>setModeSave(k)} style={{display:"flex",alignItems:"center",gap:5,borderRadius:18,padding:"6px 12px",fontSize:12,fontWeight:800,background:mode===k?"var(--pine)":"transparent",color:mode===k?"#fff":"var(--sub)"}}><Ic n={ic} s={13}/>{t}</button>
-              ))}
-            </div>
-          </div>
-          <Board places={places} imgs={imgs} routes={routes} mode={mode} dayItems={dayItems} openDetail={id=>setDetailId(id)} onDrop={assignDay}/>
+          <TimeGrid places={places} imgs={imgs} routes={routes} dayItems={dayItems} openDetail={id=>setDetailId(id)} onDrop={assignDay} updatePlace={updatePlace} say={say}/>
           <div style={{padding:"0 16px",marginTop:-84,position:"relative"}}>
             <div style={{display:"flex",gap:6,justifyContent:"center",flexWrap:"wrap",marginBottom:8}}>
               {DAYS.map(d=><button key={d.id} onClick={()=>setOpenDay(d.id)} style={{fontSize:11,fontWeight:800,color:d.raw,background:"var(--paper)",border:"1px solid var(--line)",borderRadius:16,padding:"5px 11px"}}>{d.id} 타임라인 →</button>)}
@@ -927,8 +964,7 @@ function App(){
 
       {addOpen && <AddModal onClose={()=>setAddOpen(false)} onCreate={createPlace}/>}
       {detailP && <DetailModal p={detailP} img={imgs[detailP.id]} onClose={()=>setDetailId(null)} assignDay={assignDay} updatePlace={updatePlace} removePlace={removePlace} onAttach={attachPhoto}/>}
-      {openDay && <DayTimeline dayId={openDay} places={places} imgs={imgs} routes={routes} mode={mode} dayItems={dayItems} openDetail={id=>{setOpenDay(null);setDetailId(id);}} move={move} onSaveRoutes={saveRoutes} say={say} onBack={()=>setOpenDay(null)}/>}
-      {nameOpen && <NameModal onClose={()=>setNameOpen(false)} onPick={async n=>{ setMe(n); LS.set("me",n); setNameOpen(false); say(`${n} 님, 반가워요!`); }}/>}
+      {openDay && <DayTimeline dayId={openDay} places={places} imgs={imgs} routes={routes} dayItems={dayItems} openDetail={id=>{setOpenDay(null);setDetailId(id);}} move={move} updatePlace={updatePlace} onSaveRoutes={saveRoutes} say={say} onBack={()=>setOpenDay(null)}/>}
     </div>
   );
 }
