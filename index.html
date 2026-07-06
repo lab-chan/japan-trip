@@ -373,7 +373,7 @@ function DayDots({value,onPick,small}){
       {DAYS.map(d=>(
         <button key={d.id} onClick={e=>{e.stopPropagation();onPick(d.id);}}
           style={{minWidth:sz,height:sz,borderRadius:sz,padding:"0 10px",border:value===d.id?"2px solid var(--ink)":"2px solid transparent",
-            background:d.raw,color:"#fff",fontSize:small?11:12,fontWeight:800,opacity:value&&value!==d.id?.4:1}}>
+            background:d.raw,color:"#fff",fontSize:small?11:12,fontWeight:800,opacity:value&&value!==d.id ? .4 : 1}}>
           {d.id}<span style={{fontSize:9,opacity:.9,marginLeft:2}}>{d.dow}</span>
         </button>
       ))}
@@ -546,51 +546,90 @@ function Leg({leg,a,b,onSaveRoutes,say}){
 
 /* ═══════════════════════ 지도 탭 ═══════════════════════ */
 function MapView({places,dayItems,openDetail}){
-  const [region,setRegion]=useState("fuji");
+  const [region,setRegion]=useState("auto");
   const [vis,setVis]=useState({"9/3":true,"9/4":true,"9/5":true,"9/6":true,none:true});
-  const cfg=REGIONS[region]; const W=360,H=cfg.h,pad=16;
+  const shown=places.filter(p=>(p.day?vis[p.day]:vis.none)&&p.lat!=null&&p.lng!=null);
+  const W=360,pad=14;
+  function autoRegion(points){
+    if(!points.length) return {...REGIONS.fuji,h:360};
+    let minLat=Math.min(...points.map(p=>p.lat)), maxLat=Math.max(...points.map(p=>p.lat));
+    let minLng=Math.min(...points.map(p=>p.lng)), maxLng=Math.max(...points.map(p=>p.lng));
+    const H=390, aspect=(W-pad*2)/(H-pad*2);
+    let latSpan=Math.max(maxLat-minLat,.08), lngSpan=Math.max(maxLng-minLng,.12);
+    const cLat=(minLat+maxLat)/2, cLng=(minLng+maxLng)/2;
+    if(lngSpan/latSpan>aspect) latSpan=lngSpan/aspect; else lngSpan=latSpan*aspect;
+    // 핀 없는 바깥 여백을 줄여서 실제 목적지 주변을 더 크게 보여줌
+    latSpan*=1.08; lngSpan*=1.08;
+    return { minLat:cLat-latSpan/2, maxLat:cLat+latSpan/2, minLng:cLng-lngSpan/2, maxLng:cLng+lngSpan/2, h:H };
+  }
+  const cfg=region==="auto"?autoRegion(shown):REGIONS[region];
+  const H=cfg.h;
   const px=(lat,lng)=>[pad+((lng-cfg.minLng)/(cfg.maxLng-cfg.minLng))*(W-pad*2), pad+((cfg.maxLat-lat)/(cfg.maxLat-cfg.minLat))*(H-pad*2)];
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   const path=(pts)=>"M"+pts.map(([la,lo])=>px(la,lo).map(n=>n.toFixed(1)).join(",")).join("L")+"Z";
-  const shown=places.filter(p=>p.day?vis[p.day]:vis.none);
-  const bump={}; const lms=region==="fuji"?LM_FUJI:LM_JAPAN;
+  const inside=(la,lo)=>la>=cfg.minLat&&la<=cfg.maxLat&&lo>=cfg.minLng&&lo<=cfg.maxLng;
+  const lms=(region==="japan"?LM_JAPAN:LM_FUJI).filter(([n,la,lo])=>inside(la,lo));
   const [fx,fy]=px(FUJI[0],FUJI[1]);
+  function spreadPins(items){
+    const pins=items.map((p,i)=>{ const [x,y]=px(p.lat,p.lng); return {...p,_x:x,_y:y,_px:x,_py:y,_i:i,_cluster:1}; });
+    const minGap=25;
+    for(let loop=0; loop<26; loop++){
+      let moved=false;
+      for(let i=0;i<pins.length;i++) for(let j=i+1;j<pins.length;j++){
+        const a=pins[i], b=pins[j]; let dx=b._px-a._px, dy=b._py-a._py;
+        let dist=Math.sqrt(dx*dx+dy*dy)||0.01;
+        if(dist<minGap){
+          const push=(minGap-dist)/2;
+          dx/=dist; dy/=dist;
+          a._px-=dx*push; a._py-=dy*push;
+          b._px+=dx*push; b._py+=dy*push;
+          a._cluster=b._cluster=Math.max(a._cluster,b._cluster,2);
+          moved=true;
+        }
+      }
+      pins.forEach(p=>{ p._px=clamp(p._px,12,W-12); p._py=clamp(p._py,12,H-12); });
+      if(!moved) break;
+    }
+    return pins.map(p=>({...p,_moved:Math.hypot(p._px-p._x,p._py-p._y)>4}));
+  }
+  const pinGroups=spreadPins(shown);
   return (
     <div style={{padding:"12px 14px 96px"}}>
       <div style={{display:"flex",gap:6,marginBottom:10}}>
-        {[["fuji","간토·후지 확대"],["japan","일본 전도"]].map(([k,t])=>(
-          <button key={k} onClick={()=>setRegion(k)} style={{flex:1,padding:"9px 0",borderRadius:12,fontSize:13,fontWeight:800,background:region===k?"var(--pine)":"var(--paper)",color:region===k?"#fff":"var(--ink)",boxShadow:region===k?"none":"inset 0 0 0 1.5px var(--line)"}}>{t}</button>
+        {[["auto","핀 자동확대"],["fuji","후지·도쿄"],["japan","일본 전도"]].map(([k,t])=>(
+          <button key={k} onClick={()=>setRegion(k)} style={{flex:1,padding:"9px 0",borderRadius:12,fontSize:12.5,fontWeight:800,background:region===k?"var(--pine)":"var(--paper)",color:region===k?"#fff":"var(--ink)",boxShadow:region===k?"none":"inset 0 0 0 1.5px var(--line)"}}>{t}</button>
         ))}
       </div>
       <div style={{background:"var(--water)",borderRadius:18,overflow:"hidden",border:"1px solid var(--line)",boxShadow:"var(--shadow)"}}>
         <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{display:"block"}}>
           {OUTLINES.map((o,i)=><path key={i} d={path(o)} fill="var(--land)" stroke="var(--landline)" strokeWidth="1.2" strokeLinejoin="round"/>)}
-          {region==="fuji" && PREFS.map(pf=>{
+          {region!=="japan" && PREFS.map(pf=>{
             const [cx,cy]=px(pf.cx,pf.cy);
             return (
-              <g key={pf.name}>
+              <g key={pf.name} opacity={inside(pf.cx,pf.cy)?.95:.35}>
                 <path d={path(pf.poly)} fill="rgba(95,134,179,.10)" stroke="var(--sky)" strokeWidth="1.1" strokeDasharray="4 3" strokeLinejoin="round"/>
-                <text x={cx} y={cy} fontSize="9.5" fill="var(--sky)" fontWeight="800" textAnchor="middle" opacity=".9">{pf.name}</text>
+                {inside(pf.cx,pf.cy)&&<text x={cx} y={cy} fontSize="9.5" fill="var(--sky)" fontWeight="800" textAnchor="middle" opacity=".9">{pf.name}</text>}
               </g>
             );
           })}
           {lms.map(([n,la,lo])=>{ const [x,y]=px(la,lo); return (
             <g key={n}><circle cx={x} cy={y} r="2.2" fill="#94A2AD"/><text x={x+5} y={y+3.4} fontSize="8.5" fill="#7C8A95" fontWeight="600">{n}</text></g>
           ); })}
-          <g>
+          {inside(FUJI[0],FUJI[1])&&<g>
             <path d={`M${fx-9},${fy+5} L${fx},${fy-8} L${fx+9},${fy+5} Z`} fill="#5D7BA6"/>
             <path d={`M${fx-3.5},${fy-3} L${fx},${fy-8} L${fx+3.5},${fy-3} Q${fx},${fy-1} ${fx-3.5},${fy-3} Z`} fill="#fff"/>
             <text x={fx} y={fy+16} fontSize="8.5" fill="#4A617F" fontWeight="800" textAnchor="middle">후지산</text>
-          </g>
+          </g>}
           {DAYS.map(d=>{ if(!vis[d.id]) return null;
-            const pts=dayItems(d.id).map(p=>px(p.lat,p.lng)); if(pts.length<2) return null;
+            const pts=dayItems(d.id).filter(p=>p.lat!=null&&p.lng!=null).map(p=>px(p.lat,p.lng)); if(pts.length<2) return null;
             return <polyline key={d.id} points={pts.map(p=>p.join(",")).join(" ")} fill="none" stroke={d.raw} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" opacity=".85"/>; })}
-          {shown.map(p=>{ const kk=p.lat.toFixed(2)+p.lng.toFixed(2); bump[kk]=(bump[kk]||0)+1;
-            const off=(bump[kk]-1)*11; const [x0,y0]=px(p.lat,p.lng); const x=x0+off,y=y0;
+          {pinGroups.map(p=>{
             const idx=p.day?dayItems(p.day).findIndex(q=>q.id===p.id)+1:null;
             return (
               <g key={p.id} onClick={()=>openDetail(p.id)} style={{cursor:"pointer"}}>
-                <circle cx={x} cy={y} r="8" fill={dayRaw(p.day)} stroke="#fff" strokeWidth="2" strokeDasharray={p.day?"0":"2.5 2"}/>
-                {idx?<text x={x} y={y+3.4} fontSize="9" fill="#fff" fontWeight="800" textAnchor="middle">{idx}</text>:null}
+                {p._moved&&<line x1={p._x} y1={p._y} x2={p._px} y2={p._py} stroke="rgba(35,43,49,.22)" strokeWidth="1"/>}
+                <circle cx={p._px} cy={p._py} r="9" fill={dayRaw(p.day)} stroke="#fff" strokeWidth="2.4" strokeDasharray={p.day?"0":"2.5 2"}/>
+                {idx?<text x={p._px} y={p._py+3.4} fontSize="9" fill="#fff" fontWeight="900" textAnchor="middle">{idx}</text>:null}
               </g>
             ); })}
         </svg>
@@ -601,7 +640,7 @@ function MapView({places,dayItems,openDetail}){
         ))}
         <button onClick={()=>setVis({...vis,none:!vis.none})} style={{borderRadius:20,padding:"5px 11px",fontSize:11.5,fontWeight:800,background:vis.none?"var(--none)":"#E4E8E4",color:vis.none?"#fff":"var(--sub)"}}>미정</button>
       </div>
-      <div style={{fontSize:11,color:"var(--sub)",marginTop:8}}>핀을 누르면 상세 · 선은 그날 이동 순서. 점선 영역은 도쿄도·시즈오카현 같은 광역이에요.</div>
+      <div style={{fontSize:11,color:"var(--sub)",marginTop:8}}>핀 자동확대는 현재 표시된 핀만 기준으로 범위를 잡아요. 겹치는 핀은 주변으로 펼쳐서 보여줍니다.</div>
     </div>
   );
 }
@@ -612,7 +651,7 @@ function PlacesView({places,imgs,dayItems,openDetail,assignDay,onAdd}){
   return (
     <div style={{padding:"12px 14px 96px"}}>
       <button onClick={onAdd} style={{width:"100%",background:"var(--pine)",color:"#fff",borderRadius:14,padding:"15px 0",fontSize:15,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",gap:8,boxShadow:"0 2px 10px rgba(46,93,80,.28)"}}>
-        <Ic n="plus" s={18}/> 장소 담기 · 링크·검색·스샷
+        <Ic n="plus" s={18}/> 장소 담기 · 링크·스샷·직접
       </button>
       <div style={{marginTop:18}}>
         <div style={{fontSize:12,fontWeight:800,letterSpacing:".04em",color:"var(--sub)",marginBottom:8}}>위시리스트 <span style={{color:"var(--none)"}}>{wish.length}</span></div>
@@ -652,12 +691,11 @@ function PlacesView({places,imgs,dayItems,openDetail,assignDay,onAdd}){
 function AddModal({onClose,onCreate}){
   const [tab,setTab]=useState("link");
   const [link,setLink]=useState("");
-  const [q,setQ]=useState(""); const [sugs,setSugs]=useState([]); const [searching,setSearching]=useState(false);
   const [form,setForm]=useState({name:"",nameJa:"",area:"",category:"맛집",desc:"",lat:null,lng:null,url:null});
   const [thumb,setThumb]=useState(null);
   const [status,setStatus]=useState(""); const [busy,setBusy]=useState(false);
   const [day,setDay]=useState(null);
-  const fileRef=useRef(null); const qTimer=useRef(null);
+  const fileRef=useRef(null);
 
   function fill(j){ setForm(f=>({ name:j.name||f.name, nameJa:j.nameJa||f.nameJa, area:j.area||f.area,
     category:CATS[j.category]?j.category:f.category, desc:j.desc||f.desc,
@@ -670,17 +708,10 @@ function AddModal({onClose,onCreate}){
       const r=await extractFromLink(link);
       fill(r);
       if(r.image){ try{ const t=await compressImage(r.image,320,.72); setThumb(t); }catch(e){} }
-      setStatus(r.lat?"✓ 자동 추출 완료 — 확인 후 담기":"이름은 찾았는데 위치를 못 잡았어요. 검색 탭이나 직접 입력으로 보완해줘요");
-    }catch(e){ setStatus("이 링크에선 실패했어요. 검색 탭에서 이름으로 찾아보세요 🔎"); }
+      setStatus(r.lat?"✓ 자동 추출 완료 — 확인 후 담기":"이름은 찾았는데 위치를 못 잡았어요. 직접 탭에서 보완해줘요");
+    }catch(e){ setStatus("이 링크에선 실패했어요. 직접 탭에서 입력해줘요"); }
     setBusy(false);
   }
-  function onQ(v){ setQ(v);
-    if(qTimer.current) clearTimeout(qTimer.current);
-    if(v.trim().length<2){ setSugs([]); return; }
-    qTimer.current=setTimeout(async ()=>{ setSearching(true); const s=await suggest(v.trim()); setSugs(s); setSearching(false); },450);
-  }
-  function pickSug(s){ fill({name:s.name,area:guessArea(s.display),lat:s.lat,lng:s.lng,category:guessCat(s.display)});
-    setStatus("✓ 위치를 찾았어요 — 확인 후 담기"); setTab("form"); }
   async function onFile(e){
     const f=e.target.files&&e.target.files[0]; if(!f) return;
     setBusy(true); setStatus("스크린샷 읽는 중… (글자 인식)");
@@ -695,13 +726,12 @@ function AddModal({onClose,onCreate}){
       const firstLine=(data&&data.text||"").split("\n").map(s=>s.trim()).filter(s=>s.length>1)[0]||"";
       const cat=guessCat(text);
       let name=firstLine.slice(0,30);
-      setStatus("글자 인식 완료 — 위치 검색 중…");
-      // 인식 텍스트로 지오코딩 시도
+      setStatus("글자 인식 완료 — 위치 확인 중…");
       let g=null;
       const cand=(text.match(/[가-힣ぁ-んァ-ヶ一-龥A-Za-z0-9]{2,20}/g)||[]).slice(0,6).join(" ");
       g=await geocode(name)|| (cand&&await geocode(cand));
       fill({ name:name||"이름 미상", area:g?guessArea(g.display):"", category:cat, lat:g?g.lat:null, lng:g?g.lng:null });
-      setStatus(g?"✓ 스샷에서 추출 완료 — 확인 후 담기":"글자는 읽었어요. 위치가 비면 검색으로 보완해줘요");
+      setStatus(g?"✓ 스샷에서 추출 완료 — 확인 후 담기":"글자는 읽었어요. 위치가 비면 직접 입력으로 보완해줘요");
       setTab("form");
     }catch(e){ setStatus("이미지 처리 실패 — 다시 시도하거나 직접 입력"); }
     setBusy(false);
@@ -722,40 +752,19 @@ function AddModal({onClose,onCreate}){
   return (
     <Sheet title="장소 담기" onClose={onClose}>
       <div style={{display:"flex",gap:6,marginBottom:14}}>
-        <TabBtn k="link">🔗 지도앱 링크</TabBtn>
-        <TabBtn k="search">🔎 이름 검색</TabBtn>
+        <TabBtn k="link">🔗 지도 링크</TabBtn>
         <TabBtn k="ocr">📸 스샷</TabBtn>
         <TabBtn k="form">✏️ 직접</TabBtn>
       </div>
 
       {tab==="link" && (
         <div className="fade">
-          <span style={lab}>구글맵·네이버지도·카카오맵 공유링크</span>
+          <span style={lab}>지도 링크 붙여넣기</span>
           <div style={{display:"flex",gap:6}}>
             <input style={{...inputCss,flex:1}} placeholder="https://maps.app.goo.gl/… / naver.me/…" value={link} onChange={e=>setLink(e.target.value)}/>
             <button onClick={doLink} disabled={busy} style={{background:"var(--pine)",color:"#fff",borderRadius:10,padding:"0 16px",fontWeight:800,fontSize:13,display:"flex",alignItems:"center",gap:5,opacity:busy?.6:1}}>
               {busy?<Ic n="sparkle" s={15} c="#fff"/>:<Ic n="link" s={15}/>}추출
             </button>
-          </div>
-          <div style={{fontSize:11.5,color:"var(--sub)",marginTop:8,lineHeight:1.6}}>앱에서 <b>공유 → 링크 복사</b> 후 붙여넣기. 이름·대표사진·위치를 자동으로 가져와요. (인스타 링크는 지원 안 함)</div>
-        </div>
-      )}
-
-      {tab==="search" && (
-        <div className="fade">
-          <span style={lab}>가게·장소 이름</span>
-          <div style={{position:"relative"}}>
-            <input style={{...inputCss,paddingRight:36}} placeholder="예) 아후리 라멘 신주쿠 / 시바 공원" value={q} onChange={e=>onQ(e.target.value)} autoFocus/>
-            <div style={{position:"absolute",right:11,top:12,color:"var(--sub)"}}>{searching?<Ic n="sparkle" s={17} c="var(--pine)"/>:<Ic n="search" s={17}/>}</div>
-          </div>
-          <div style={{marginTop:8}}>
-            {sugs.map((s,i)=>(
-              <button key={i} onClick={()=>pickSug(s)} style={{width:"100%",textAlign:"left",background:"#fff",border:"1px solid var(--line)",borderRadius:11,padding:"10px 12px",marginBottom:6,display:"block"}}>
-                <div style={{fontWeight:800,fontSize:13.5}}>{s.name}</div>
-                <div style={{fontSize:11,color:"var(--sub)",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{s.display}</div>
-              </button>
-            ))}
-            {q.trim().length>=2&&!searching&&sugs.length===0&&<div style={{fontSize:12.5,color:"var(--sub)",padding:"8px 2px"}}>결과가 없어요. 철자를 바꾸거나 직접 탭에서 입력해줘요.</div>}
           </div>
         </div>
       )}
@@ -767,7 +776,7 @@ function AddModal({onClose,onCreate}){
           <button onClick={()=>fileRef.current&&fileRef.current.click()} disabled={busy} style={{width:"100%",border:"2px dashed var(--landline)",background:"#fff",borderRadius:12,padding:thumb?8:"20px 0",display:"flex",alignItems:"center",justifyContent:"center",gap:8,color:"var(--pine)",fontWeight:800,fontSize:13.5}}>
             {thumb?<img src={thumb} alt="" style={{height:90,borderRadius:8}}/>:<><Ic n="cam" s={18}/> 스크린샷 올리기</>}
           </button>
-          <div style={{fontSize:11.5,color:"var(--sub)",marginTop:8,lineHeight:1.6}}>글자가 선명할수록 정확해요. 인식 후 위치를 자동 검색합니다. (처음 한 번은 인식 엔진을 받느라 몇 초 걸려요)</div>
+          <div style={{fontSize:11.5,color:"var(--sub)",marginTop:8,lineHeight:1.6}}>글자가 선명할수록 정확해요. 처음 한 번은 인식 엔진을 받느라 몇 초 걸려요.</div>
         </div>
       )}
 
@@ -789,7 +798,7 @@ function AddModal({onClose,onCreate}){
               ))}
             </div>
             <div style={{fontSize:11,color:form.lat?"var(--pine)":"var(--danger)",fontWeight:700}}>
-              {form.lat?`📍 위치 확보됨 (${form.lat.toFixed(3)}, ${form.lng.toFixed(3)})`:"📍 위치 미확보 — 담을 때 이름으로 자동 검색합니다"}
+              {form.lat?`📍 위치 확보됨 (${form.lat.toFixed(3)}, ${form.lng.toFixed(3)})`:"📍 위치 미확보 — 담을 때 이름으로 자동 확인합니다"}
             </div>
           </div>
         </div>
